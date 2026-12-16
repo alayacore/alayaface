@@ -739,24 +739,24 @@ tests =
                     Expect.equal (emptySession "s1") s
             ]
         , describe "command result frames (CO)"
-            [ test "mcp_authorize renders the code-received line (v20 name)" <|
+            [ test "mcp-authorize renders the code-received line (v22 name)" <|
                 \_ ->
                     let
                         s =
                             emptySession "s1"
                                 |> applyFrame
-                                    (commandResult "mcp_authorize"
+                                    (commandResult "mcp-authorize"
                                         (E.object [ ( "server", E.string "github" ) ])
                                     )
                     in
                     contains "MCP auth code received for \"github\"" (msgContent s)
-            , test "mcp_decline renders the declined line" <|
+            , test "mcp-decline renders the declined line" <|
                 \_ ->
                     let
                         s =
                             emptySession "s1"
                                 |> applyFrame
-                                    (commandResult "mcp_decline"
+                                    (commandResult "mcp-decline"
                                         (E.object [ ( "server", E.string "github" ) ])
                                     )
                     in
@@ -776,6 +776,47 @@ tests =
                                     )
                     in
                     Expect.equal 0 (List.length s.messages)
+            , test "…and neither does the one v22 retired" <|
+                \_ ->
+                    -- The two retired spellings are pinned because the arms above
+                    -- were green while PRODUCTION had already moved: this suite fed
+                    -- the renderer the old name too, so a rename on one side alone
+                    -- kept the suite passing and silently dropped the status line
+                    -- from every authorize and decline. Feeding the retired name
+                    -- here says which spelling is live.
+                    let
+                        s =
+                            emptySession "s1"
+                                |> applyFrame
+                                    (commandResult "mcp_authorize"
+                                        (E.object [ ( "server", E.string "github" ) ])
+                                    )
+                    in
+                    Expect.equal 0 (List.length s.messages)
+            , test "a save and a fork render their path line" <|
+                \_ ->
+                    -- The other two arms, and the reason fakecore answers the fork
+                    -- with {path, history-id} rather than {"message": "forked"}: a
+                    -- fake that answers a different shape leaves this line reading
+                    -- "Session forked to  (up to content ID 0)" and nothing notices.
+                    let
+                        saved =
+                            emptySession "s1"
+                                |> applyFrame
+                                    (commandResult "save" (E.object [ ( "path", E.string "/tmp/s.alaya" ) ]))
+
+                        forked =
+                            emptySession "s1"
+                                |> applyFrame
+                                    (commandResult "fork"
+                                        (E.object [ ( "path", E.string "/tmp/f.alaya" ), ( "history-id", E.int 7 ) ])
+                                    )
+                    in
+                    Expect.all
+                        [ \_ -> contains "Session saved to /tmp/s.alaya" (msgContent saved)
+                        , \_ -> contains "Session forked to /tmp/f.alaya (up to content ID 7)" (msgContent forked)
+                        ]
+                        ()
             ]
         ]
 

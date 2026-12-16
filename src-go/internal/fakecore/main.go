@@ -662,7 +662,24 @@ func handleCmd(raw string) {
 			coErr(msg.CommandID, "io-write-failed", "cannot write session file")
 			return
 		}
-		coOk(msg.CommandID, map[string]any{"message": "forked"})
+		// The CO result carries the pair the real core answers with, under the
+		// names it answers them under (`agent.handleFork` returns
+		// {path, count, history-id}): `path` is the file just written, and
+		// `history-id` is the point the fork cut at. The client reads both
+		// (Session.Handlers renderCommandResult) and puts them in the
+		// transcript, so a fake that answers `{"message":"forked"}` renders
+		// "Session forked to  (up to content ID 0)" — the shape of the reply is
+		// the thing being tested here, and a fake is only worth its keep while
+		// it answers what the real core answers.
+		//
+		// `count` is deliberately absent: the real core counts CONTENT PARTS in
+		// the prefix, and fakecore's history is messages, so a number here would
+		// be the same key carrying a different unit — a field this client never
+		// reads, and one a future reader would have to be warned about.
+		coOk(msg.CommandID, map[string]any{
+			"path":       target,
+			"history-id": forkHistoryID(historyID),
+		})
 	case "save":
 		// Empty input = save to the --session file (real alayacore
 		// semantics). Write the session's COMPLETE history (the replayed
@@ -1064,6 +1081,29 @@ func planReply() {
 // truncateHistory returns the session's history up to AND INCLUDING the
 // message with the given history id (the fork point) — the truncated
 // history the fork replays. Missing id → the whole history.
+// forkHistoryID is the fork's history id in the form the real core reports it:
+// a NUMBER. `commands.RenderResult` decodes `history-id` as a uint64 and the
+// client reads it as an int, so a string here decodes to nothing and the
+// transcript says "up to content ID 0" for every fork.
+//
+// fakecore's own ids are `hist-N` strings (they are also what `truncateHistory`
+// matches on), so the trailing digits stand in for the real core's counter. An
+// id with no digits reports 0 rather than inventing one.
+func forkHistoryID(id string) int64 {
+	i := 0
+	for i < len(id) && (id[i] < '0' || id[i] > '9') {
+		i++
+	}
+	if i == len(id) {
+		return 0
+	}
+	n, err := strconv.ParseInt(id[i:], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
 func truncateHistory(historyID string) []histMsg {
 	for i, m := range history {
 		if m.ID == historyID {

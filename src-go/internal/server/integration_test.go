@@ -472,11 +472,34 @@ func TestIntegrationForkSession(t *testing.T) {
 		t.Fatalf("fork returned invalid id %q", newID)
 	}
 
-	// The fork CO arrives with the injected command name.
-	e.waitEvent(t, "tlv-frame", func(p map[string]any) bool {
+	// The fork CO arrives with the injected command name AND the result the real
+	// core answers with. Asserting the result is the point: the fake used to
+	// reply `{"message":"forked"}`, which round-tripped fine through this test
+	// while the client's fork line rendered "Session forked to  (up to content
+	// ID 0)". A fake is only worth its keep while it answers what the core
+	// answers, and only a test that reads the result can say so.
+	co := e.waitEvent(t, "tlv-frame", func(p map[string]any) bool {
 		js, _ := p["json"].(map[string]any)
 		return p["tag"] == "CO" && js != nil && js["name"] == "fork"
 	})
+	result, _ := co["json"].(map[string]any)["result"].(map[string]any)
+	if result == nil {
+		t.Fatalf("fork CO carried no result object: %v", co["json"])
+	}
+	// `path` — the file the fork wrote.
+	path, _ := result["path"].(string)
+	if path == "" {
+		t.Errorf("fork result has no path: %v", result)
+	}
+	// `history-id` — a NUMBER, because that is how the core reports it and how
+	// the client decodes it (Session.Handlers reads it as an int).
+	idNum, ok := result["history-id"].(float64)
+	if !ok {
+		t.Fatalf("fork result history-id = %v (%T), want a JSON number", result["history-id"], result["history-id"])
+	}
+	if int64(idNum) != 1 {
+		t.Errorf("fork result history-id = %v, want 1 (from hist-1)", idNum)
+	}
 
 	// New session connected; session file exists on disk.
 	e.waitEvent(t, "core-status", func(p map[string]any) bool {
