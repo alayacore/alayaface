@@ -146,7 +146,7 @@ func TestDispatchAXReasoning(t *testing.T) {
 
 func TestDispatchAFJSON(t *testing.T) {
 	s, h, c := newTestSession()
-	raw := `{"id":"h1","call_id":"t1","name":"read"}`
+	raw := `{"id":"h1","call-id":"t1","name":"read"}`
 	s.dispatchFrame(h, NewModelCache(), frame("AF", raw))
 
 	ev := nextEvent(t, c)
@@ -155,7 +155,7 @@ func TestDispatchAFJSON(t *testing.T) {
 	if !ok {
 		t.Fatalf("AF json = %v, want object", m["json"])
 	}
-	if js["call_id"] != "t1" || js["name"] != "read" {
+	if js["call-id"] != "t1" || js["name"] != "read" {
 		t.Errorf("AF json = %v", js)
 	}
 	if m["content"] != raw {
@@ -169,14 +169,14 @@ func TestDispatchAFJSON(t *testing.T) {
 
 func TestDispatchAFDeltasHaveNoHistoryID(t *testing.T) {
 	s, h, c := newTestSession()
-	s.dispatchFrame(h, NewModelCache(), frame("Af", `{"call_id":"t1","delta":"{\"path\":"}`))
+	s.dispatchFrame(h, NewModelCache(), frame("Af", `{"call-id":"t1","delta":"{\"path\":"}`))
 
 	m := decodePayload(t, nextEvent(t, c))
 	if m["history_id"] != nil {
 		t.Errorf("Af history_id = %v, want null", m["history_id"])
 	}
 	js := m["json"].(map[string]any)
-	if js["call_id"] != "t1" || js["delta"] != `{"path":` {
+	if js["call-id"] != "t1" || js["delta"] != `{"path":` {
 		t.Errorf("Af json = %v", js)
 	}
 }
@@ -195,12 +195,12 @@ func TestDispatchUFInvalidJSON(t *testing.T) {
 
 func TestDispatchCOInjection(t *testing.T) {
 	s, h, c := newTestSession()
-	s.PendingCmds.Store("cmd-1", "model_set")
-	s.dispatchFrame(h, NewModelCache(), frame("CO", `{"command_id":"cmd-1","result":{"ok":true},"is_error":false}`))
+	s.PendingCmds.Store("cmd-1", "model-set")
+	s.dispatchFrame(h, NewModelCache(), frame("CO", `{"command-id":"cmd-1","result":{"ok":true},"is-error":false}`))
 
 	m := decodePayload(t, nextEvent(t, c))
 	js := m["json"].(map[string]any)
-	if js["name"] != "model_set" {
+	if js["name"] != "model-set" {
 		t.Errorf("CO json.name = %v, want model_set (injected)", js["name"])
 	}
 	// The pending entry must be consumed.
@@ -211,7 +211,7 @@ func TestDispatchCOInjection(t *testing.T) {
 
 func TestDispatchCOUnknownID(t *testing.T) {
 	s, h, c := newTestSession()
-	s.dispatchFrame(h, NewModelCache(), frame("CO", `{"command_id":"nobody","result":{},"is_error":false}`))
+	s.dispatchFrame(h, NewModelCache(), frame("CO", `{"command-id":"nobody","result":{},"is-error":false}`))
 
 	m := decodePayload(t, nextEvent(t, c))
 	js := m["json"].(map[string]any)
@@ -220,7 +220,7 @@ func TestDispatchCOUnknownID(t *testing.T) {
 	}
 }
 
-// ─── SM: envelope wrap + model_list cache ───────────────────────────
+// ─── SM: envelope wrap + model-list cache ──────────────────────────
 
 func TestDispatchSMWrap(t *testing.T) {
 	s, h, c := newTestSession()
@@ -233,18 +233,18 @@ func TestDispatchSMWrap(t *testing.T) {
 		t.Errorf("SM json = %v, want {type,data} wrapper", js)
 	}
 	if !cache.IsEmpty() {
-		t.Error("non-model_list SM must not touch the cache")
+		t.Error("non-model-list SM must not touch the cache")
 	}
 }
 
 func TestDispatchSMModelListCaches(t *testing.T) {
 	s, h, c := newTestSession()
 	cache := NewModelCache()
-	s.dispatchFrame(h, cache, frame("SM", `{"type":"model_list","data":{"models":[{"id":1,"name":"m1"}]}}`))
+	s.dispatchFrame(h, cache, frame("SM", `{"type":"model-list","data":{"models":[{"id":1,"name":"m1"}]}}`))
 
 	m := decodePayload(t, nextEvent(t, c))
 	js := m["json"].(map[string]any)
-	if js["type"] != "model_list" {
+	if js["type"] != "model-list" {
 		t.Errorf("SM json type = %v", js["type"])
 	}
 	models := cache.Get()

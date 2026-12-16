@@ -181,11 +181,11 @@ fn send_mcp_result(
             Some(c) => {
                 let input = format!("{} {} {}", server_name, c, redirect_uri);
                 log::info!("[mcp_auth] Sending mcp_authorize: {}", input);
-                crate::commands::send_cmd(&sessions, session_id, "mcp_authorize", &input).await?;
+                crate::commands::send_cmd(&sessions, session_id, "mcp-authorize", &input).await?;
             }
             None => {
                 log::info!("[mcp_auth] Auth failed/cancelled — sending mcp_decline {}", server_name);
-                crate::commands::send_cmd(&sessions, session_id, "mcp_decline", server_name).await?;
+                crate::commands::send_cmd(&sessions, session_id, "mcp-decline", server_name).await?;
             }
         }
         Ok(())

@@ -167,6 +167,45 @@ func TestContentDataRoundtrip(t *testing.T) {
 	}
 }
 
+// The payload keys are the WIRE, and a marshal-then-unmarshal round trip
+// cannot see them: a struct whose tag says `call_id` round-trips perfectly and
+// still speaks a vocabulary the core stopped reading at v22. These two cases
+// pin the spelling in both directions, which is what a rename actually breaks.
+func TestPayloadKeysAreTheWireSpelling(t *testing.T) {
+	// Decoding the core's own spelling must fill the struct.
+	var in ToolOutputData
+	if err := json.Unmarshal([]byte(`{"call-id":"t5","output":[],"is-error":true}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	if in.CallID != "t5" || !in.IsError {
+		t.Errorf("decoded %+v from the core's keys; the tags do not name them", in)
+	}
+
+	// Encoding must emit the core's spelling.
+	b, err := json.Marshal(ToolOutputData{CallID: "t5", Output: json.RawMessage(`[]`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"call-id"`) {
+		t.Errorf("encoded %s — no call-id key", b)
+	}
+
+	cmd, err := json.Marshal(CmdMsg{CommandID: "c1", Name: "save"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(cmd), `"command-id"`) {
+		t.Errorf("encoded %s — no command-id key", cmd)
+	}
+	var backCmd CmdMsg
+	if err := json.Unmarshal([]byte(`{"command-id":"c1","name":"save"}`), &backCmd); err != nil {
+		t.Fatal(err)
+	}
+	if backCmd.CommandID != "c1" {
+		t.Errorf("decoded %+v from the core's CI keys; the tags do not name them", backCmd)
+	}
+}
+
 func TestJSONPayloadsRoundtrip(t *testing.T) {
 	out := ToolOutputData{
 		CallID: "t5",
@@ -181,10 +220,10 @@ func TestJSONPayloadsRoundtrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if back.CallID != "t5" {
-		t.Errorf("call_id = %q, want t5", back.CallID)
+		t.Errorf("call-id = %q, want t5", back.CallID)
 	}
 	if back.IsError {
-		t.Error("is_error should default to false")
+		t.Error("is-error should default to false")
 	}
 	var arr []map[string]any
 	if err := json.Unmarshal(back.Output, &arr); err != nil {
@@ -210,6 +249,6 @@ func TestJSONPayloadsRoundtrip(t *testing.T) {
 		t.Errorf("args = %q, want /tmp/x", backCmd.Args)
 	}
 	if backCmd.CommandID != "c1" {
-		t.Errorf("command_id = %q, want c1", backCmd.CommandID)
+		t.Errorf("command-id = %q, want c1", backCmd.CommandID)
 	}
 }

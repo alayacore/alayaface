@@ -26,7 +26,7 @@ pub async fn list_models(
 
     // Ask any connected session. Pick it under the lock, then RELEASE the
     // lock: the write itself must not serialize other sessions' commands,
-    // and the 2s wait for the model_list below must not freeze the whole
+    // and the 2s wait for the model-list below must not freeze the whole
     // backend (Go's ListModels uses ForEach, which only holds the manager
     // lock for the snapshot).
     let target = {
@@ -38,12 +38,12 @@ pub async fn list_models(
     if let Some(sid) = target {
         // send_cmd registers the command ID → name mapping so the matching CO
         // frame is rendered with the command name.
-        if send_cmd(sessions.inner(), &sid, "model_load", "").await.is_ok() {
-            // WAIT for the SM model_list to populate the cache: the
+        if send_cmd(sessions.inner(), &sid, "model-load", "").await.is_ok() {
+            // WAIT for the SM model-list to populate the cache: the
             // reply arrives via the stdout reader thread, so checking
             // the cache immediately after send_cmd would always miss it
             // and silently fall through to the probe (while spamming
-            // the live session with a pointless model_load on every
+            // the live session with a pointless model-load on every
             // call). Sleep on the cache's notification instead of
             // polling (M6/D6); 2s bound, on timeout fall back to the
             // probe.
@@ -70,7 +70,7 @@ pub async fn list_models(
 // list_models' fallback, list_default_models, and sync_default_models all
 // used to duplicate the same dance: spawn a throwaway `alayacore --rawio`,
 // optionally send one CI command, then read frames until the SM
-// model_list (and/or the matching CO) arrives or a timeout elapses. This
+// model-list (and/or the matching CO) arrives or a timeout elapses. This
 // section captures that protocol once.
 
 /// A throwaway alayacore process with its pipes.
@@ -135,7 +135,7 @@ enum ProbeEnd {
 
 /// What a probe collected.
 struct ProbeResult {
-    /// First SM model_list payload, if seen.
+    /// First SM model-list payload, if seen.
     models: Option<Vec<serde_json::Value>>,
     /// CO frame JSON matching the probe's command ID, if any.
     cmd_output: Option<serde_json::Value>,
@@ -147,7 +147,7 @@ struct ProbeResult {
 ///
 /// `cmd` optionally sends one CI command first (`(command_id, name, args)`);
 /// the matching CO is captured in `ProbeResult::cmd_output`. `model_cache`,
-/// when given, is refreshed from any SM model_list seen (mirrors how live
+/// when given, is refreshed from any SM model-list seen (mirrors how live
 /// sessions populate it).
 fn run_temp_probe(
     bin: &str,
@@ -160,7 +160,7 @@ fn run_temp_probe(
     // Optionally send one command, then close stdin.
     if let Some((command_id, name, args)) = cmd {
         let payload = serde_json::json!({
-            "command_id": command_id,
+            "command-id": command_id,
             "name": name,
             "args": args,
         });
@@ -193,7 +193,7 @@ fn run_temp_probe(
                 log::info!("[wire] << temp {} {}b {}", frame.tag, frame.value.len(), preview);
                 if frame.tag == "SM" {
                     if let Ok(env) = serde_json::from_str::<wire::SystemMsgEnvelope>(&frame.value) {
-                        if env.msg_type == "model_list" {
+                        if env.msg_type == "model-list" {
                             if let Some(arr) = env.data.get("models").and_then(|v| v.as_array()) {
                                 result.models = Some(arr.clone());
                                 if let Some(cache) = &model_cache {
@@ -213,7 +213,7 @@ fn run_temp_probe(
                     if let Ok(v) = serde_json::from_str::<serde_json::Value>(&frame.value) {
                         let is_ours = match cmd {
                             Some((command_id, _, _)) => {
-                                v.get("command_id").and_then(|x| x.as_str()) == Some(command_id)
+                                v.get("command-id").and_then(|x| x.as_str()) == Some(command_id)
                             }
                             None => true,
                         };
@@ -254,7 +254,7 @@ fn run_temp_probe(
 /// via a temporary alayacore process (never the session cache), so it
 /// reflects what new sessions will load. The default (active) model is
 /// stored by alayacore in the preset's runtime.conf as
-/// `active_model: <name>`; the response's active_id is the matching
+/// `active-model: <name>`; the response's active_id is the matching
 /// index in the returned model list (null when none matches).
 #[tauri::command]
 pub async fn list_default_models(binary_path: String, preset: String) -> Result<serde_json::Value, String> {
@@ -281,9 +281,9 @@ pub async fn list_default_models(binary_path: String, preset: String) -> Result<
     Ok(serde_json::json!({ "models": models, "active_id": active_id }))
 }
 
-/// Read the `active_model: <name>` line from a preset's runtime.conf
+/// Read the `active-model: <name>` line from a preset's runtime.conf
 /// (alayacore-managed key:value file). None when the file is missing or
-/// has no active_model.
+/// has no active-model.
 fn read_active_model_name(config_dir: &std::path::Path) -> Option<String> {
     let text = std::fs::read_to_string(config_dir.join("runtime.conf")).ok()?;
     for line in text.lines() {
@@ -293,13 +293,13 @@ fn read_active_model_name(config_dir: &std::path::Path) -> Option<String> {
         }
         if let Some(idx) = line.find(':') {
             let key = line[..idx].trim();
-            if key == "active_model" {
+            if key == "active-model" {
                 let value = line[idx + 1..].trim();
                 if value.is_empty() {
                     continue;
                 }
                 // alayacore writes strings DOUBLE-QUOTED
-                // (`active_model: "MyModel"`), like model.conf.
+                // (`active-model: "MyModel"`), like model.conf.
                 return Some(if value.starts_with('"') && value.ends_with('"') {
                     serde_json::from_str::<String>(value).unwrap_or_else(|_| value.to_string())
                 } else {
@@ -312,8 +312,8 @@ fn read_active_model_name(config_dir: &std::path::Path) -> Option<String> {
 }
 
 /// Set a preset's DEFAULT model: spawns a temporary alayacore with the
-/// preset config dir and sends model_set, so alayacore persists
-/// `active_model: <name>` into the preset's runtime.conf. New sessions
+/// preset config dir and sends model-set, so alayacore persists
+/// `active-model: <name>` into the preset's runtime.conf. New sessions
 /// under the preset copy runtime.conf and start on that model.
 #[tauri::command]
 pub async fn set_default_model(preset: String, model_id: u32) -> Result<serde_json::Value, String> {
@@ -328,16 +328,16 @@ pub async fn set_default_model(preset: String, model_id: u32) -> Result<serde_js
 
     let command_id = uuid::Uuid::new_v4().to_string();
     let args = model_id.to_string();
-    let probe = run_temp_probe(&bin, &config_path, Some((&command_id, "model_set", &args)), None)?;
+    let probe = run_temp_probe(&bin, &config_path, Some((&command_id, "model-set", &args)), None)?;
 
     match probe.cmd_output {
         Some(v) => {
-            let is_err = v.get("is_error").and_then(|x| x.as_bool()).unwrap_or(false);
+            let is_err = v.get("is-error").and_then(|x| x.as_bool()).unwrap_or(false);
             if is_err {
                 let msg = v
-                    .pointer("/result/message")
+                    .pointer("/result/text")
                     .and_then(|x| x.as_str())
-                    .unwrap_or("model_set failed");
+                    .unwrap_or("model-set failed");
                 Err(msg.to_string())
             } else {
                 Ok(v.get("result").cloned().unwrap_or(serde_json::Value::Null))
@@ -367,29 +367,29 @@ mod tests {
         // Missing file → None.
         assert_eq!(read_active_model_name(&dir), None);
 
-        // active_model is a model NAME (alayacore format, strings
+        // active-model is a model NAME (alayacore format, strings
         // double-quoted like model.conf).
         std::fs::write(
             dir.join("runtime.conf"),
-            "active_model: \"MyModel\"\nactive_theme: dark\n",
+            "active-model: \"MyModel\"\nactive-theme: dark\n",
         )
         .unwrap();
         assert_eq!(read_active_model_name(&dir).as_deref(), Some("MyModel"));
 
         // Unquoted values are tolerated too.
-        std::fs::write(dir.join("runtime.conf"), "active_model: MyModel\n").unwrap();
+        std::fs::write(dir.join("runtime.conf"), "active-model: MyModel\n").unwrap();
         assert_eq!(read_active_model_name(&dir).as_deref(), Some("MyModel"));
 
         // Comments and missing key → None.
         std::fs::write(
             dir.join("runtime.conf"),
-            "# comment\nactive_theme: dark\n",
+            "# comment\nactive-theme: dark\n",
         )
         .unwrap();
         assert_eq!(read_active_model_name(&dir), None);
 
         // Empty value → None.
-        std::fs::write(dir.join("runtime.conf"), "active_model:  \n").unwrap();
+        std::fs::write(dir.join("runtime.conf"), "active-model:  \n").unwrap();
         assert_eq!(read_active_model_name(&dir), None);
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -414,7 +414,7 @@ mod tests {
 /// Since AlayaCore v19 the wire has no model-list write path, so the adapter
 /// writes the file — but it must not write a file the core would reject. The
 /// candidate is therefore committed in a THROWAWAY config dir first and read
-/// back with `model_load`; only a clean load is written to the preset. A
+/// back with `model-load`; only a clean load is written to the preset. A
 /// rejected candidate leaves the user's file untouched, which is what
 /// `:model_sync`'s validate-then-persist used to guarantee.
 ///
@@ -454,7 +454,7 @@ pub async fn sync_default_models(
         .map_err(|e| format!("Cannot create model probe dir: {e}"))?;
     let result = (|| -> Result<serde_json::Value, String> {
         // Copy runtime.conf so the probe resolves the SAME active model the
-        // preset would: `model_load` reinitializes it, and a keyless local
+        // preset would: `model-load` reinitializes it, and a keyless local
         // model that is not active must not fail the candidate (the core
         // refuses to switch to a model with no API key).
         let runtime = config_dir.join("runtime.conf");
@@ -470,23 +470,23 @@ pub async fn sync_default_models(
         let probe = run_temp_probe(
             &bin,
             &scratch.to_string_lossy(),
-            Some((&command_id, "model_load", "")),
+            Some((&command_id, "model-load", "")),
             // Do NOT let the scratch probe fill the real cache: its SM
-            // `model_list` can be the pre-load (default) list. The committed
-            // list is set below, from the CO that answers `model_load`.
+            // `model-list` can be the pre-load (default) list. The committed
+            // list is set below, from the CO that answers `model-load`.
             None,
         )?;
 
         let co = probe.cmd_output.ok_or_else(|| match probe.end {
-            ProbeEnd::Timeout => "model_load timed out".to_string(),
-            ProbeEnd::Eof => "alayacore exited before model_load completed".to_string(),
+            ProbeEnd::Timeout => "model-load timed out".to_string(),
+            ProbeEnd::Eof => "alayacore exited before model-load completed".to_string(),
             _ => "Failed to read from alayacore".to_string(),
         })?;
-        if co.get("is_error").and_then(|x| x.as_bool()).unwrap_or(false) {
+        if co.get("is-error").and_then(|x| x.as_bool()).unwrap_or(false) {
             return Err(co
                 .pointer("/result/message")
                 .and_then(|x| x.as_str())
-                .unwrap_or("model_load failed")
+                .unwrap_or("model-load failed")
                 .to_string());
         }
 

@@ -360,13 +360,13 @@ func writeSessionFile(t *testing.T, dir, name, head string) string {
 
 func TestSessionFileMessageVersionReadsAVersionedHeader(t *testing.T) {
 	dir := t.TempDir()
-	head := "---\ncreated_at: 2026-09-08T22:26:51+08:00\nmessage_version: 11\nreasoning_level: 2\n---\n\x00wirebody"
+	head := "---\ncreated-at: 2026-09-08T22:26:51+08:00\nmessage-version: 11\nreasoning-level: 2\n---\n\x00wirebody"
 	got, ok := SessionFileMessageVersion(writeSessionFile(t, dir, "session.alaya", head))
 	if !ok || got != 11 {
 		t.Errorf("got (%d,%v), want (11,true)", got, ok)
 	}
 	// Windows session files carry CRLF; lines() leaves the \r behind.
-	got, ok = SessionFileMessageVersion(writeSessionFile(t, dir, "crlf.alaya", "---\r\nmessage_version: 12\r\n---\r\n"))
+	got, ok = SessionFileMessageVersion(writeSessionFile(t, dir, "crlf.alaya", "---\r\nmessage-version: 12\r\n---\r\n"))
 	if !ok || got != 12 {
 		t.Errorf("CRLF: got (%d,%v), want (12,true)", got, ok)
 	}
@@ -378,12 +378,12 @@ func TestSessionFileMessageVersionUnknownIsNotARefusal(t *testing.T) {
 		// fakecore's session.alaya is bare JSON. Reading "no version" as
 		// "incompatible" would break every e2e that resumes one.
 		"json":        `{"version":1,"saved":true,"history":[]}`,
-		"no key":      "---\ncreated_at: 2026-09-08\nactive_model: \"M\"\n---\n",
-		"unclosed":    "---\ncreated_at: x\n",
-		"not numeric": "---\nmessage_version: twelve\n---\n",
+		"no key":      "---\ncreated-at: 2026-09-08\nactive-model: \"M\"\n---\n",
+		"unclosed":    "---\ncreated-at: x\n",
+		"not numeric": "---\nmessage-version: twelve\n---\n",
 		// The frame body after `---` is opaque bytes that may contain the same
 		// words (a user pasting a session header into a prompt).
-		"key in body": "---\ncreated_at: x\n---\n\x00user message\x00message_version: 3\n",
+		"key in body": "---\ncreated-at: x\n---\n\x00user message\x00message-version: 3\n",
 	}
 	for name, head := range cases {
 		if _, ok := SessionFileMessageVersion(writeSessionFile(t, dir, name+".alaya", head)); ok {
@@ -401,11 +401,11 @@ func TestSessionFileRejectionFiresOnlyOnAKnownMismatch(t *testing.T) {
 	// session on disk, and this is what says so.
 	dir := t.TempDir()
 	matching := writeSessionFile(t, dir, "matching.alaya",
-		fmt.Sprintf("---\nmessage_version: %d\n---\n", SupportedMessageVersion))
+		fmt.Sprintf("---\nmessage-version: %d\n---\n", SupportedMessageVersion))
 	if err := SessionFileRejection(matching); err != nil {
 		t.Errorf("a matching version must load: %v", err)
 	}
-	stale := writeSessionFile(t, dir, "stale.alaya", "---\nmessage_version: 11\n---\n")
+	stale := writeSessionFile(t, dir, "stale.alaya", "---\nmessage-version: 11\n---\n")
 	if err := SessionFileRejection(stale); err == nil || !strings.Contains(err.Error(), "v11") {
 		t.Errorf("a v11 file must be refused by name, got %v", err)
 	}
@@ -495,7 +495,7 @@ func TestSpawnWorkDir(t *testing.T) {
 
 func TestSpawnReasoningLevelFlag(t *testing.T) {
 	// fakecore echoes the --reasoning-level flag in its boot frame and
-	// emits an SM reasoning_level frame with the level — level 0 ("Off") must
+	// emits an SM reasoning-level frame with the level — level 0 ("Off") must
 	// survive the round trip (it is a valid explicit value).
 	dir := t.TempDir()
 	proc, err := Spawn(fakeCorePath, filepath.Join(dir, "config"), filepath.Join(dir, "s.alaya"), "", nil, "", 0, "")
@@ -521,7 +521,7 @@ func TestSpawnReasoningLevelFlag(t *testing.T) {
 				bootLevel = data["reasoning_level"]
 			}
 		}
-		if env["type"] == "reasoning_level" {
+		if env["type"] == "reasoning-level" {
 			if data, ok := env["data"].(map[string]any); ok {
 				smLevel = data["level"]
 			}
@@ -583,7 +583,7 @@ func encodeFrame(tag, value string) []byte {
 // "accepts matching" case would fail loudly, but the "rejects wrong" case
 // keeps passing while no longer describing a real mismatch.
 func versionFrame(version int) string {
-	return fmt.Sprintf(`{"type":"version","data":{"message_version":%d,"core_version":"test"}}`, version)
+	return fmt.Sprintf(`{"type":"version","data":{"message-version":%d,"core-version":"test"}}`, version)
 }
 
 func TestReadVersionFrameAcceptsMatchingVersion(t *testing.T) {
@@ -624,15 +624,15 @@ func TestReadVersionFrameRejectsWrongVersion(t *testing.T) {
 }
 
 func TestReadVersionFrameRejectsMissingMessageVersionField(t *testing.T) {
-	// An SM frame with type=version but no message_version field
+	// An SM frame with type=version but no message-version field
 	// (corrupt / pre-release core) must surface a clear error.
-	buf := encodeFrame("SM", `{"type":"version","data":{"core_version":"weird"}}`)
+	buf := encodeFrame("SM", `{"type":"version","data":{"core-version":"weird"}}`)
 	r := bufio.NewReader(bytes.NewReader(buf))
 	err := readVersionFrame(r)
 	if err == nil {
 		t.Fatal("missing field must error")
 	}
-	if !strings.Contains(err.Error(), "missing message_version") {
+	if !strings.Contains(err.Error(), "missing message-version") {
 		t.Errorf("error must call out the missing field: %q", err.Error())
 	}
 }
@@ -693,7 +693,7 @@ func TestReadVersionFrameRejectsEOFBeforeFrame(t *testing.T) {
 
 func TestReadVersionFrameSkipsUnknownFramesAfterVersion(t *testing.T) {
 	// Once the version frame passes, the helper returns nil and stops
-	// reading — subsequent frames are the boot task / model_list /
+	// reading — subsequent frames are the boot task / model-list /
 	// etc. that the live session reader will consume. Drive that with
 	// a NOOP: the helper must NOT block on unread data after Ok.
 	var buf []byte

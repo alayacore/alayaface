@@ -63,7 +63,7 @@ textFrame tag hid text =
 toolCall : String -> String -> D.Value
 toolCall id name =
     E.object
-        [ ( "call_id", E.string id )
+        [ ( "call-id", E.string id )
         , ( "name", E.string name )
         , ( "input", E.object [] )
         ]
@@ -74,7 +74,7 @@ toolCall id name =
 toolCallStart : String -> String -> D.Value
 toolCallStart id name =
     E.object
-        [ ( "call_id", E.string id )
+        [ ( "call-id", E.string id )
         , ( "name", E.string name )
         ]
 
@@ -84,7 +84,7 @@ toolCallStart id name =
 toolCallInput : String -> D.Value -> D.Value
 toolCallInput id input =
     E.object
-        [ ( "call_id", E.string id )
+        [ ( "call-id", E.string id )
         , ( "input", input )
         ]
 
@@ -92,7 +92,7 @@ toolCallInput id input =
 toolCallInputWithEmptyName : String -> D.Value -> D.Value
 toolCallInputWithEmptyName id input =
     E.object
-        [ ( "call_id", E.string id )
+        [ ( "call-id", E.string id )
         , ( "name", E.string "" )
         , ( "input", input )
         ]
@@ -101,7 +101,7 @@ toolCallInputWithEmptyName id input =
 toolResult : String -> D.Value -> D.Value
 toolResult id output =
     E.object
-        [ ( "call_id", E.string id )
+        [ ( "call-id", E.string id )
         , ( "output", output )
         ]
 
@@ -109,7 +109,7 @@ toolResult id output =
 toolPreview : String -> String -> D.Value
 toolPreview id text =
     E.object
-        [ ( "call_id", E.string id )
+        [ ( "call-id", E.string id )
         , ( "text", E.string text )
         ]
 
@@ -158,7 +158,7 @@ commandResult name result =
             [ ( "command_id", E.string "cmd-1" )
             , ( "name", E.string name )
             , ( "result", result )
-            , ( "is_error", E.bool False )
+            , ( "is-error", E.bool False )
             ]
         )
 
@@ -189,8 +189,8 @@ tests =
                         input =
                             E.object
                                 [ ( "path", E.string "src/Main.elm" )
-                                , ( "old_string", E.string "old" )
-                                , ( "new_string", E.string "new" )
+                                , ( "old-string", E.string "old" )
+                                , ( "new-string", E.string "new" )
                                 ]
 
                         s =
@@ -264,7 +264,7 @@ tests =
                         s =
                             emptySession "s1"
                                 |> applyFrame (frame "AF" (toolCallStart "t1" "edit_file"))
-                                |> applyFrame (frame "Af" (E.object [ ( "call_id", E.string "t1" ), ( "delta", E.string "{\"path\":" ) ]))
+                                |> applyFrame (frame "Af" (E.object [ ( "call-id", E.string "t1" ), ( "delta", E.string "{\"path\":" ) ]))
                                 |> applyFrame (frame "AF" (toolCallInput "t1" (E.object [])))
                     in
                     Expect.equal "" (msgContent s)
@@ -303,8 +303,8 @@ tests =
                                 |> applyFrame
                                     (frame "UF"
                                         (E.object
-                                            [ ( "call_id", E.string "t1" )
-                                            , ( "is_error", E.bool True )
+                                            [ ( "call-id", E.string "t1" )
+                                            , ( "is-error", E.bool True )
                                             , ( "output"
                                               , E.object
                                                     [ ( "code", E.string "E2" )
@@ -341,7 +341,7 @@ tests =
                         delta v =
                             frame "Af"
                                 (E.object
-                                    [ ( "call_id", E.string "t1" )
+                                    [ ( "call-id", E.string "t1" )
                                     , ( "delta", E.string v )
                                     ]
                                 )
@@ -412,7 +412,7 @@ tests =
                         delta v =
                             frame "Af"
                                 (E.object
-                                    [ ( "call_id", E.string "t1" )
+                                    [ ( "call-id", E.string "t1" )
                                     , ( "delta", E.string v )
                                     ]
                                 )
@@ -582,7 +582,7 @@ tests =
                                             [ ( "type", E.string "task" )
                                             , ( "data"
                                               , E.object
-                                                    [ ( "in_progress", E.bool False )
+                                                    [ ( "in-progress", E.bool False )
                                                     , ( "context", E.int 4096 )
                                                     ]
                                               )
@@ -591,7 +591,7 @@ tests =
                                     )
                     in
                     Expect.equal 4096 s.contextTokens
-            , test "task frame falls back to the legacy context_tokens field" <|
+            , test "task frame falls back to the legacy context field" <|
                 \_ ->
                     let
                         s =
@@ -602,8 +602,8 @@ tests =
                                             [ ( "type", E.string "task" )
                                             , ( "data"
                                               , E.object
-                                                    [ ( "in_progress", E.bool False )
-                                                    , ( "context_tokens", E.int 2048 )
+                                                    [ ( "in-progress", E.bool False )
+                                                    , ( "context-tokens", E.int 2048 )
                                                     ]
                                               )
                                             ]
@@ -611,7 +611,7 @@ tests =
                                     )
                     in
                     Expect.equal 2048 s.contextTokens
-            , test "task frame step_tps/ttft_ms update the speed readout" <|
+            , test "task frame step-tps/ttft-ms update the speed readout" <|
                 \_ ->
                     let
                         s =
@@ -622,12 +622,12 @@ tests =
                                             [ ( "type", E.string "task" )
                                             , ( "data"
                                               , E.object
-                                                    [ ( "in_progress", E.bool True )
-                                                    , ( "current_step", E.int 2 )
-                                                    , ( "max_steps", E.int 10 )
+                                                    [ ( "in-progress", E.bool True )
+                                                    , ( "current-step", E.int 2 )
+                                                    , ( "max-steps", E.int 10 )
                                                     , ( "context", E.int 8600 )
-                                                    , ( "step_tps", E.float 12.5 )
-                                                    , ( "ttft_ms", E.int 1200 )
+                                                    , ( "step-tps", E.float 12.5 )
+                                                    , ( "ttft-ms", E.int 1200 )
                                                     ]
                                               )
                                             ]
@@ -654,7 +654,7 @@ tests =
                                             [ ( "type", E.string "task" )
                                             , ( "data"
                                               , E.object
-                                                    [ ( "in_progress", E.bool False )
+                                                    [ ( "in-progress", E.bool False )
                                                     , ( "context", E.int 100 )
                                                     ]
                                               )
@@ -668,7 +668,7 @@ tests =
                         , \st -> Expect.equal False st.taskRunning
                         ]
                         s
-            , test "model frame context_limit updates the session limit" <|
+            , test "model frame context-limit updates the session limit" <|
                 \_ ->
                     let
                         s =
@@ -679,9 +679,9 @@ tests =
                                             [ ( "type", E.string "model" )
                                             , ( "data"
                                               , E.object
-                                                    [ ( "active_id", E.int 1 )
-                                                    , ( "active_name", E.string "fake-model-1" )
-                                                    , ( "context_limit", E.int 8192 )
+                                                    [ ( "active-id", E.int 1 )
+                                                    , ( "active-name", E.string "fake-model-1" )
+                                                    , ( "context-limit", E.int 8192 )
                                                     ]
                                               )
                                             ]

@@ -29,6 +29,15 @@ CORE="${ALAYACORE_DIR:-$HOME/playground/alayacore}"
 PROTOCOL="$CORE/internal/protocol/protocol.go"
 AGENT_DIR="$CORE/internal/agent"
 
+# A key AlayaCore invents is lower-case kebab-case (its own naming rule,
+# v22: a config key, a payload field, a command name, a status, an error
+# code). Every extractor below uses this pattern, because one written
+# against `[a-z_]*` stops matching the moment the core hyphenates — and
+# then reports that AlayaFace models keys the core does not send while
+# comparing nothing, which is the failure mode this check exists to
+# avoid. `reasoning-0` needs the digit inside the class too.
+KEY_RE='[a-z][a-z0-9]*(-[a-z0-9]+)*'
+
 # AlayaFace's keys. `fields` builds entries with the field/choice helpers;
 # `id` is carried by the codec but is not editable (AlayaCore assigns it at
 # runtime, config:"-"), so it is added here rather than listed twice.
@@ -46,7 +55,7 @@ fields_block() {
 face_keys() {
   {
     printf 'id\n'
-    fields_block | sed -n 's/^[[:space:]]*[[,]*[[:space:]]*[A-Za-z]*[[:space:]]*"\([a-z_0-9]*\)".*/\1/p'
+    fields_block | sed -nE "s/^[[:space:]]*[[,]*[[:space:]]*[A-Za-z]*[[:space:]]*\"($KEY_RE)\".*/\1/p"
   } | grep -v '^$' | sort -u
 }
 
@@ -55,14 +64,14 @@ face_keys() {
 # (`requiredField`, `requiredChoice`). Documented in ModelConfig.elm, where
 # `choice` deliberately does NOT mean required.
 face_required() {
-  fields_block | sed -n 's/^[[:space:]]*[[,]*[[:space:]]*required[A-Za-z]*[[:space:]]*"\([a-z_0-9]*\)".*/\1/p' |
+  fields_block | sed -nE "s/^[[:space:]]*[[,]*[[:space:]]*required[A-Za-z]*[[:space:]]*\"($KEY_RE)\".*/\1/p" |
     grep -v '^$' | sort -u
 }
 
 # AlayaCore's keys, from the struct tags.
 core_keys() {
   sed -n '/^type ModelInfo struct/,/^}/p' "$PROTOCOL" |
-    sed -n 's/.*json:"\([a-z_0-9]*\)[",].*/\1/p' |
+    sed -nE "s/.*json:\"($KEY_RE)[\",].*/\1/p" |
     sort -u
 }
 
@@ -90,7 +99,7 @@ core_required() {
     sed -n 's/.*if m\.\([A-Za-z0-9]*\) == "".*/\1/p' |
     while read -r gofield; do
       printf '%s\n' "$tags" |
-        sed -n "s/^[[:space:]]*${gofield}[[:space:]]\+[A-Za-z0-9]*[[:space:]]\+.*json:\"\([a-z_0-9]*\)\".*/\1/p"
+        sed -nE "s/^[[:space:]]*${gofield}[[:space:]]+[A-Za-z0-9]+[[:space:]]+.*json:\"($KEY_RE)\".*/\1/p"
     done | sort -u
 }
 

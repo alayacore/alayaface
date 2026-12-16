@@ -5,7 +5,7 @@ import (
 	"sync"
 )
 
-// ModelCache is a shared model list cache, populated from `model_list`
+// ModelCache is a shared model list cache, populated from `model-list`
 // SM messages. Shared across all sessions (port of Rust ModelCache).
 //
 // Waiters (ListModels) sleep on the notification channel instead of

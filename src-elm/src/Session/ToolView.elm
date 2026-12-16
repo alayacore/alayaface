@@ -9,7 +9,7 @@ module Session.ToolView exposing
 
 The transcript used to render every tool message as plain text
 (`Html.text msg.content`). This module gives each tool its own input
-display — e.g. `edit_file` becomes a red/green line diff — while the
+display — e.g. `edit-file` becomes a red/green line diff — while the
 output keeps the plain-text treatment. It is pure (no App.* dependency)
 so the diff/decoder logic is unit-testable.
 
@@ -18,11 +18,11 @@ on history replay via AF frames), so the caller passes the resolved
 `Maybe ToolCall` together with the message.
 
 Per-tool dispatch:
-  * `edit_file`        → line diff: red = removed, green = added
-  * `write_file`       → all lines green (new file)
-  * `execute_command`  → terminal-style command block
-  * `read_file`        → path header
-  * `search_content`   → pattern header
+  * `edit-file`      → line diff: red = removed, green = added
+  * `write-file`     → all lines green (new file)
+  * `execute-command`→ terminal-style command block
+  * `read-file`      → path header
+  * `search-content` → pattern header
   * anything else      → pretty-printed JSON fallback
 -}
 
@@ -42,8 +42,8 @@ type DiffLine
     | Added String
 
 
-{-| Line diff for edit_file's block-replacement semantics: old_string is
-a contiguous block replaced by new_string, so unchanged lines can only
+{-| Line diff for edit-file's block-replacement semantics: old-string is
+a contiguous block replaced by new-string, so unchanged lines can only
 form a common prefix and/or a common suffix. Trim those (Context), then
 the middle is the Deleted old lines followed by the Added new lines.
 No LCS, no syntax highlighting — just red/green per line as requested.
@@ -121,8 +121,8 @@ editFileDecoder : D.Decoder EditFileInput
 editFileDecoder =
     D.map3 EditFileInput
         (D.field "path" D.string)
-        (D.field "old_string" D.string)
-        (D.field "new_string" D.string)
+        (D.field "old-string" D.string)
+        (D.field "new-string" D.string)
 
 
 writeFileDecoder : D.Decoder ( String, String )
@@ -166,19 +166,19 @@ viewInput tc =
 viewToolInput : String -> E.Value -> Html msg
 viewToolInput name raw =
     case name of
-        "edit_file" ->
+        "edit-file" ->
             editFileView raw
 
-        "write_file" ->
+        "write-file" ->
             writeFileView raw
 
-        "execute_command" ->
+        "execute-command" ->
             executeCommandView raw
 
-        "read_file" ->
+        "read-file" ->
             readFileView raw
 
-        "search_content" ->
+        "search-content" ->
             searchContentView raw
 
         _ ->

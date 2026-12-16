@@ -1,0 +1,9 @@
+# the protocol types the core speaks — protocol.ProtocolTypes, resolved through protocol.go's Protocol* constants. This is the vocabulary model.conf's protocol-type takes and what validateModel checks it against, so Session.ModelConfig.protocolVocabulary must match it exactly, IN ORDER: the editor lists the choices in that order
+# Source: internal/protocol/protocol.go (ProtocolTypes), resolved through its Protocol* constants.
+# Refreshed by scripts/check-alayacore-protocol.sh whenever it runs with
+# AlayaCore checked out. AlayaCore is a separate repo and absent from CI,
+# so this file is what the check compares against there.
+openai-chat-completions
+openai-responses
+anthropic-messages
+google-generate-content

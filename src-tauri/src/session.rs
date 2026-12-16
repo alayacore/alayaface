@@ -73,7 +73,7 @@ pub struct SessionRefs {
 pub struct PendingCommands {
     inner: tokio::sync::Mutex<PendingCommandsInner>,
     /// Command id → a one-shot the SENDER is awaiting. Used by commands whose
-    /// answer must be known before the RPC returns (`model_load` after a model
+    /// answer must be known before the RPC returns (`model-load` after a model
     /// write): the reader resolves it when the CO arrives. Kept apart from the
     /// id→name map because only a few commands ask for it, and an entry must
     /// disappear on timeout just like a name entry does.
@@ -503,7 +503,7 @@ mod tests {
 
         let map_arc = map.0.clone();
         let sender = tokio::spawn(async move {
-            crate::commands::send_cmd(&SessionMap(map_arc), "s1", "model_load", "").await
+            crate::commands::send_cmd(&SessionMap(map_arc), "s1", "model-load", "").await
         });
         // Let the sender get past its (brief) lookup and park on stdin.
         tokio::time::sleep(Duration::from_millis(50)).await;

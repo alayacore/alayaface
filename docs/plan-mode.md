@@ -292,7 +292,7 @@ E2E covers the gate.
 - **P26 (ready SM)**: the marker is removed ONLY on the core's explicit
   readiness signal `SM {"type":"session","data":{"state":"ready"}}`
   (alayacore v0.62.4+, verified against the binary). Order on resume:
-  boot SMs (version/task/model_list/model/reasoning/video_config) →
+  boot SMs (version/task/model-list/model/reasoning-level/video-config) →
   replayed history content → **ready SM**. NO fallback: cores without the
   ready SM are unsupported (a resumed session's later LIVE plan messages
   would never auto-create). `isSessionReady` in Plan/Update.elm.
@@ -883,11 +883,12 @@ closes stdin outright when it wants the process gone.
 
 ### 8.9 Keeping the wire facts current
 
-`make check-protocol` (`scripts/check-alayacore-protocol.sh`) compares the five
-things AlayaFace duplicates from AlayaCore — `message_version`, the frame tag
-alphabet, the session states the core broadcasts, the command names we send, and
-the content kinds a user message may carry (the vocabulary `model.conf`'s
-`input_modalities` draws from) —
+`make check-protocol` (`scripts/check-alayacore-protocol.sh`) compares the six
+things AlayaFace duplicates from AlayaCore — `message-version`, the frame tag
+alphabet, the session states the core broadcasts, the command names we send, the
+content kinds a user message may carry (the vocabulary `model.conf`'s
+`input-modalities` draws from), and the wire protocols `model.conf`'s
+`protocol-type` takes (the vocabulary `validateModel` checks it against) —
 against the core when it is checked out next door (and refreshes
 `testdata/alayacore-*.txt`), against those fixtures otherwise. It is the twin of
 `make check-schema` for the protocol rather than the config, and it exists

@@ -1,7 +1,7 @@
 //! Simple command Tauri commands.
 //!
 //! Commands are sent to the session as CI (Command Input) frames:
-//! `{"command_id":"<command-id>","name":"<command>","args":"<args-string>"}`.
+//! `{"command-id":"<uuid>","name":"<command>","args":"<args-string>"}`.
 //! Results arrive asynchronously as CO (Command Output) frames with the
 //! same `command_id`, which the frontend renders (see reader.rs / Handlers.elm).
 //! Uses the `send_cmd!` macro for fixed, argument-less commands.
@@ -30,9 +30,9 @@ send_cmd!(alayacore_cancel, "cancel");
 /// pointing at the exact path that was tried.
 ///
 /// When the binary IS reachable, we also verify its wire protocol
-/// `message_version` matches `SUPPORTED_MESSAGE_VERSION` by spawning
+/// `message-version` matches `SUPPORTED_MESSAGE_VERSION` by spawning
 /// it briefly and reading its first boot SM frame
-/// (`{"type":"version","data":{"message_version":N,...}}`). A wrong
+/// (`{"type":"version","data":{"message-version":N,...}}`). A wrong
 /// version is as unusable as a missing binary (the wire format has
 /// drifted — silently talking to a mismatched core is worse than
 /// refusing to start), so the same `ok=false` UX is surfaced with a
@@ -83,7 +83,7 @@ pub async fn alayacore_reason(
     level: u32,
     sessions: State<'_, SessionMap>,
 ) -> Result<(), String> {
-    send_cmd(sessions.inner(), &session_id, "reasoning_level_set", &level.to_string())
+    send_cmd(sessions.inner(), &session_id, "reasoning-level-set", &level.to_string())
         .await
         .map(|_| ())
 }
@@ -94,7 +94,7 @@ pub async fn alayacore_model_set(
     model_id: u32,
     sessions: State<'_, SessionMap>,
 ) -> Result<(), String> {
-    send_cmd(sessions.inner(), &session_id, "model_set", &model_id.to_string())
+    send_cmd(sessions.inner(), &session_id, "model-set", &model_id.to_string())
         .await
         .map(|_| ())
 }
@@ -109,8 +109,8 @@ pub async fn alayacore_model_set(
 ///   * the previous text is kept, so a refusal can put it back;
 ///   * the file is written atomically and 0600 (it can hold the only copy of an
 ///     API key, and AlayaCore writes it 0600);
-///   * `model_load` is sent with a WAIT on its CO, and an error result (a busy
-///     session is the common one — `model_load` is idle-only) restores the
+///   * `model-load` is sent with a WAIT on its CO, and an error result (a busy
+///     session is the common one — `model-load` is idle-only) restores the
 ///     previous file before the error reaches the UI.
 ///
 /// The model list the core broadcasts on success refreshes the session's rows
@@ -139,7 +139,7 @@ pub async fn alayacore_write_session_models(
     let answer = crate::commands::send_cmd_wait(
         sessions.inner(),
         &session_id,
-        "model_load",
+        "model-load",
         "",
         std::time::Duration::from_secs(5),
     )
@@ -148,31 +148,36 @@ pub async fn alayacore_write_session_models(
     match answer {
         Ok(co) => {
             let is_error = co
-                .get("is_error")
+                .get("is-error")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             if !is_error {
                 return Ok(());
             }
             restore_model_conf(&path, previous.as_deref());
-            // A CONFIG_* refusal happened INSIDE the handler, and `model_load`
+            // A config-* refusal happened INSIDE the handler, and `model-load`
             // replaces the in-memory list BEFORE it reports validation errors
             // (`loadFromFile` runs first). Restoring the file alone would leave
             // the running session on the candidate, so reload the restored file
-            // to make memory and disk agree again. A STATE_* refusal (the usual
-            // one: `model_load` is idle-only) never entered the handler and
+            // to make memory and disk agree again. A state-* refusal (the usual
+            // one: `model-load` is idle-only) never entered the handler and
             // changed nothing.
+            //
+            // v22 lower-cased the codes, so the prefix is lower case too: an
+            // upper-case comparison here matches nothing and the reload is
+            // silently skipped, leaving memory on the refused candidate while
+            // the file holds the restored one.
             let code = co
                 .pointer("/result/code")
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            if code.starts_with("CONFIG_") {
-                let _ = send_cmd(sessions.inner(), &session_id, "model_load", "").await;
+            if code.starts_with("config-") {
+                let _ = send_cmd(sessions.inner(), &session_id, "model-load", "").await;
             }
             Err(co
-                .pointer("/result/message")
+                .pointer("/result/text")
                 .and_then(|v| v.as_str())
-                .unwrap_or("model_load failed")
+                .unwrap_or("model-load failed")
                 .to_string())
         }
         Err(e) => {
@@ -212,7 +217,7 @@ pub async fn alayacore_confirm(
     allowed: bool,
     sessions: State<'_, SessionMap>,
 ) -> Result<(), String> {
-    let name = if allowed { "tool_confirm" } else { "tool_decline" };
+    let name = if allowed { "tool-confirm" } else { "tool-decline" };
     send_cmd(sessions.inner(), &session_id, name, &id).await.map(|_| ())
 }
 
@@ -222,7 +227,7 @@ pub async fn alayacore_mcp_decline(
     server: String,
     sessions: State<'_, SessionMap>,
 ) -> Result<(), String> {
-    send_cmd(sessions.inner(), &session_id, "mcp_decline", &server)
+    send_cmd(sessions.inner(), &session_id, "mcp-decline", &server)
         .await
         .map(|_| ())
 }
@@ -232,7 +237,7 @@ pub async fn alayacore_mcp_cancel(
     session_id: String,
     sessions: State<'_, SessionMap>,
 ) -> Result<(), String> {
-    send_cmd(sessions.inner(), &session_id, "mcp_skip", "").await.map(|_| ())
+    send_cmd(sessions.inner(), &session_id, "mcp-skip", "").await.map(|_| ())
 }
 
 #[cfg(test)]
@@ -289,7 +294,7 @@ mod tests {
     static PATH_COUNTER: AtomicU64 = AtomicU64::new(0);
 
     /// Build a fake alayacore that emits a configurable
-    /// `message_version` followed by enough SM frames to look like a
+    /// `message-version` followed by enough SM frames to look like a
     /// running core. The probe in `check_alayacore` reads the FIRST
     /// frame and then kills the process; this helper writes that
     /// first frame so we can drive the version-mismatch path with a
@@ -312,7 +317,7 @@ mod tests {
         // python binary, and `env` would refuse to launch the
         // script. Absolute path bypasses the env var entirely.
         let payload = format!(
-            r#"{{"type":"version","data":{{"message_version":{message_version},"core_version":"fake"}}}}"#
+            r#"{{"type":"version","data":{{"message-version":{message_version},"core-version":"fake"}}}}"#
         );
         let script = format!(
             r#"#!/usr/bin/python3

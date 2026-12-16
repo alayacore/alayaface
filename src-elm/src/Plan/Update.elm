@@ -2427,7 +2427,7 @@ planEventFromFrame model ev =
                                     "task" ->
                                         let
                                             inProgress =
-                                                D.decodeValue (D.field "in_progress" D.bool) env.data
+                                                D.decodeValue (D.field "in-progress" D.bool) env.data
                                                     |> Result.toMaybe
                                                     |> Maybe.withDefault True
 

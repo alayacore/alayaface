@@ -291,54 +291,54 @@ func TestIntegrationCommandRoundtrips(t *testing.T) {
 	e.rpcOK(t, "alayacore_model_set", map[string]any{"sessionId": sid, "modelId": 7})
 	co := e.waitEvent(t, "tlv-frame", func(p map[string]any) bool {
 		js, _ := p["json"].(map[string]any)
-		return p["tag"] == "CO" && js != nil && js["name"] == "model_set"
+		return p["tag"] == "CO" && js != nil && js["name"] == "model-set"
 	})
 	js := co["json"].(map[string]any)
 	if js["result"].(map[string]any)["modelId"] != "7" {
-		t.Errorf("model_set result = %v, want modelId 7", js["result"])
+		t.Errorf("model-set result = %v, want modelId 7", js["result"])
 	}
 
 	// write_session_models: the adapter writes the session's model.conf and
 	// then waits for model_load's CO (fakecore answers it like the real core).
-	const modelConf = "name: \"x\"\nprotocol_type: \"openai\"\nbase_url: \"http://x/v1\"\nmodel_name: \"m\"\n"
+	const modelConf = "name: \"x\"\nprotocol-type: \"openai-chat-completions\"\nbase-url: \"http://x/v1\"\nmodel-id: \"m\"\n"
 	e.rpcOK(t, "alayacore_write_session_models", map[string]any{"sessionId": sid, "config": modelConf})
 	e.waitEvent(t, "tlv-frame", func(p map[string]any) bool {
 		js, _ := p["json"].(map[string]any)
-		return p["tag"] == "CO" && js != nil && js["name"] == "model_load"
+		return p["tag"] == "CO" && js != nil && js["name"] == "model-load"
 	})
 	confPath := filepath.Join(dirs.AlayafaceDir(), "sessions", sid, "config", "model.conf")
 	if got, err := os.ReadFile(confPath); err != nil || string(got) != modelConf {
 		t.Errorf("model.conf = %q, %v; want %q", got, err, modelConf)
 	}
 
-	// tool_confirm (allowed=true → command name tool_confirm).
+	// tool-confirm (allowed=true → command name tool-confirm).
 	e.rpcOK(t, "alayacore_confirm", map[string]any{"sessionId": sid, "id": "tool-1", "allowed": true})
 	co2 := e.waitEvent(t, "tlv-frame", func(p map[string]any) bool {
 		js, _ := p["json"].(map[string]any)
-		return p["tag"] == "CO" && js != nil && js["name"] == "tool_confirm"
+		return p["tag"] == "CO" && js != nil && js["name"] == "tool-confirm"
 	})
 	out := co2["json"].(map[string]any)["result"].(map[string]any)
-	if out["call_id"] != "tool-1" || out["allowed"] != true {
-		t.Errorf("tool_confirm result = %v", out)
+	if out["call-id"] != "tool-1" || out["allowed"] != true {
+		t.Errorf("tool-confirm result = %v", out)
 	}
 
-	// tool_decline (allowed=false → command name tool_decline).
+	// tool-decline (allowed=false → command name tool-decline).
 	e.rpcOK(t, "alayacore_confirm", map[string]any{"sessionId": sid, "id": "tool-2", "allowed": false})
 	e.waitEvent(t, "tlv-frame", func(p map[string]any) bool {
 		js, _ := p["json"].(map[string]any)
-		return p["tag"] == "CO" && js != nil && js["name"] == "tool_decline"
+		return p["tag"] == "CO" && js != nil && js["name"] == "tool-decline"
 	})
 
 	// mcp_decline + mcp_skip.
 	e.rpcOK(t, "alayacore_mcp_decline", map[string]any{"sessionId": sid, "server": "srv-a"})
 	e.waitEvent(t, "tlv-frame", func(p map[string]any) bool {
 		js, _ := p["json"].(map[string]any)
-		return p["tag"] == "CO" && js != nil && js["name"] == "mcp_decline"
+		return p["tag"] == "CO" && js != nil && js["name"] == "mcp-decline"
 	})
 	e.rpcOK(t, "alayacore_mcp_cancel", map[string]any{"sessionId": sid})
 	e.waitEvent(t, "tlv-frame", func(p map[string]any) bool {
 		js, _ := p["json"].(map[string]any)
-		return p["tag"] == "CO" && js != nil && js["name"] == "mcp_skip"
+		return p["tag"] == "CO" && js != nil && js["name"] == "mcp-skip"
 	})
 
 	// cancel.
@@ -358,7 +358,7 @@ func TestIntegrationCommandRoundtrips(t *testing.T) {
 //
 // AlayaCore v20 renamed the command that carries the authorization code
 // (`mcp_confirm` → `mcp_authorize`) and shipped no alias, so an adapter still
-// sending the old name gets REQUEST_UNKNOWN_COMMAND and the server is never
+// sending the old name gets request-unknown-command and the server is never
 // authorized — silently, because the browser half of the flow succeeded and the
 // user sees "Authorization Successful". The command is not typed by anyone: this
 // backend writes it from its own callback handler, so nothing in the UI shows the
@@ -421,14 +421,14 @@ func TestIntegrationMcpAuthorizeCompletesTheFlow(t *testing.T) {
 		return p["tag"] == "CO"
 	})
 	js := co["json"].(map[string]any)
-	if js["name"] != "mcp_authorize" {
-		t.Fatalf("the OAuth callback sent %q — AlayaCore v20 renamed it to mcp_authorize and ships no alias, so the core refuses it and the server is never authorized: %v", js["name"], js)
+	if js["name"] != "mcp-authorize" {
+		t.Fatalf("the OAuth callback sent %q — AlayaCore v20 renamed it to mcp-authorize (v22 hyphenates it) and ships no alias, so the core refuses it and the server is never authorized: %v", js["name"], js)
 	}
-	if js["is_error"] == true {
-		t.Fatalf("mcp_authorize was refused: %v", js["result"])
+	if js["is-error"] == true {
+		t.Fatalf("mcp-authorize was refused: %v", js["result"])
 	}
 	if got := js["result"].(map[string]any)["server"]; got != "srv-a" {
-		t.Errorf("mcp_authorize result = %v, want server srv-a", js["result"])
+		t.Errorf("mcp-authorize result = %v, want server srv-a", js["result"])
 	}
 }
 
@@ -443,7 +443,7 @@ func TestIntegrationMcpAuthorizeStateMismatchDeclines(t *testing.T) {
 		return p["tag"] == "CO"
 	})
 	js := co["json"].(map[string]any)
-	if js["name"] != "mcp_decline" {
+	if js["name"] != "mcp-decline" {
 		t.Fatalf("a mismatched state answered with %q, want mcp_decline: %v", js["name"], js)
 	}
 	if got := js["result"].(map[string]any)["server"]; got != "srv-b" {
@@ -569,7 +569,7 @@ func TestIntegrationSetDefaultModel(t *testing.T) {
 		t.Fatal("expected error for unknown preset")
 	}
 	// fakecore answers model_set with CO ok echoing the id AND writes
-	// runtime.conf (active_model: fake-model-<id>) into the preset dir —
+	// runtime.conf (active-model: fake-model-<id>) into the preset dir —
 	// mirroring real alayacore, so the preset's default model persists.
 	body := e.rpcOK(t, "set_default_model", map[string]any{"preset": "Simple", "modelId": 1})
 	var out map[string]any
@@ -598,7 +598,7 @@ func TestIntegrationSetDefaultModel(t *testing.T) {
 
 func TestIntegrationSyncDefaultModels(t *testing.T) {
 	e := newTestEnv(t, "")
-	const modelConf = "name: \"new-model\"\nprotocol_type: \"openai\"\nbase_url: \"http://x/v1\"\nmodel_name: \"m\"\n"
+	const modelConf = "name: \"new-model\"\nprotocol-type: \"openai-chat-completions\"\nbase-url: \"http://x/v1\"\nmodel-id: \"m\"\n"
 
 	// Success: the candidate is validated in a throwaway config dir, then
 	// written to the preset. The response is the list that was loaded.
@@ -1255,7 +1255,7 @@ func TestIntegrationResumeRefusesAnotherProtocolVersion(t *testing.T) {
 	path := filepath.Join(dirs.AlayafaceDir(), "sessions", sid, "session.alaya")
 	writeHeader := func(version int) {
 		t.Helper()
-		body := fmt.Sprintf("---\ncreated_at: 2026-09-08T22:26:51+08:00\nmessage_version: %d\n---\n\x00history bytes", version)
+		body := fmt.Sprintf("---\ncreated-at: 2026-09-08T22:26:51+08:00\nmessage-version: %d\n---\n\x00history bytes", version)
 		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}

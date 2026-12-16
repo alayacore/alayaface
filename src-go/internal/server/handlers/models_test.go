@@ -14,9 +14,9 @@ func TestReadActiveModelName(t *testing.T) {
 		t.Error("missing runtime.conf must yield not-found")
 	}
 
-	// Key: value lines; active_model is a model NAME (alayacore format,
+	// Key: value lines; active-model is a model NAME (alayacore format,
 	// strings double-quoted like model.conf).
-	if err := os.WriteFile(filepath.Join(dir, "runtime.conf"), []byte("active_model: \"MyModel\"\nactive_theme: dark\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "runtime.conf"), []byte("active-model: \"MyModel\"\nactive-theme: dark\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	name, ok := readActiveModelName(dir)
@@ -24,7 +24,7 @@ func TestReadActiveModelName(t *testing.T) {
 		t.Errorf("readActiveModelName = %q, %v; want MyModel, true", name, ok)
 	}
 	// Unquoted values are tolerated too.
-	if err := os.WriteFile(filepath.Join(dir, "runtime.conf"), []byte("active_model: MyModel\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "runtime.conf"), []byte("active-model: MyModel\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	name, ok = readActiveModelName(dir)
@@ -37,14 +37,14 @@ func TestReadActiveModelName(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, ok := readActiveModelName(dir); ok {
-		t.Error("runtime.conf without active_model must yield not-found")
+		t.Error("runtime.conf without active-model must yield not-found")
 	}
 
 	// Empty value → not found.
-	if err := os.WriteFile(filepath.Join(dir, "runtime.conf"), []byte("active_model:  \n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "runtime.conf"), []byte("active-model:  \n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := readActiveModelName(dir); ok {
-		t.Error("empty active_model must yield not-found")
+		t.Error("empty active-model must yield not-found")
 	}
 }

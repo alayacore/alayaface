@@ -15,10 +15,10 @@ use std::time::Duration;
 
 use crate::wire;
 
-/// The alayacore wire protocol `message_version` this adapter implements.
+/// The alayacore wire protocol `message-version` this adapter implements.
 ///
 /// alayacore announces its version as the first boot frame
-/// (`SM {"type":"version","data":{"message_version":N,...}}`, see
+/// (`SM {"type":"version","data":{"message-version":N,...}}`, see
 /// `alayacore/adapter-guide/README.md`). A mismatch means the wire
 /// format the adapter knows about has drifted from the binary the user
 /// installed — silently sending prompts into a binary that parses them
@@ -30,12 +30,40 @@ use crate::wire;
 /// because a client that knows only the older format has no other way to
 /// learn that a newer one exists (adapter-guide, "Protocol Version").
 ///
+/// v22: every name this project invents is spelled with hyphens, and two
+/// configuration values moved with it. On the wire: `call-id`, `is-error`,
+/// `command-id`, `in-progress`, `current-step`, `max-steps`, `context-tokens`,
+/// `step-tps`, `ttft-ms`, `active-id`, `active-name`, `message-version`,
+/// `core-version`, `history-id`; the SM types `model-list`, `theme-list`,
+/// `video-config`, `reasoning-level` and `tool-confirm-request`; the commands
+/// `:model-load`, `:model-set`, `:theme-set`, `:reasoning-level-set`,
+/// `:tool-confirm`, `:tool-decline`, `:video-config-set`, `:mcp-authorize`,
+/// `:mcp-decline`, `:mcp-skip`; `:cancel`'s `keep-steering`; MCP statuses
+/// `auth-required`/`auth-running`; CO error codes in lower case with the same
+/// five class prefixes; and the tool names (`read-file`, `execute-command`, …).
+/// In configuration: model.conf's keys (`protocol-type`, `base-url`, `api-key`,
+/// `model-id`, `context-limit`, `max-tokens`, `reasoning-0/1/2`,
+/// `reasoning-field`, `serial-tool-calls`, `input-modalities`), runtime.conf's
+/// (`active-model`, `active-theme`) and the session frontmatter above. Two
+/// VALUES moved too, because the state tag writes the protocol name into every
+/// session file: `openai` is `openai-chat-completions`, `anthropic` is
+/// `anthropic-messages`, and `model_name` is `model-id`. No compatibility
+/// layer for any of it — which is why the frontmatter key this file reads had
+/// to move with the pin.
+///
+/// v21: three wire strings named one thing each. `notify` is `notice`; the SM
+/// that asks the adapter to put a pending call to the user is
+/// `tool-confirm-request` (the `:tool-confirm` command is the answer);
+/// `:video_config` is `:video-config-set`, the setter it collided with; and the
+/// human-readable line is `text` everywhere — a CmdError's and an MCPMsg's
+/// `message`/`error` became `text`.
+///
 /// v20: one command renamed, and nothing else. `:mcp_confirm` is
 /// `:mcp_authorize` — it does not confirm anything (the confirmation is the
 /// dialog the user answers before the browser opens); it carries the
 /// authorization code the browser produced to the flow waiting for it. The word
-/// `confirm` now names one thing here, the pending tool call (`:tool_confirm`).
-/// `:mcp_decline` and `:mcp_skip` are unchanged. No alias, following v16 and
+/// `confirm` now names one thing here, the pending tool call (`:tool-confirm`
+/// by v22's spelling). `:mcp_decline` and `:mcp_skip` are unchanged. No alias, following v16 and
 /// v19: a second name for a command on the wire is what the core's
 /// vocabulary doc exists to prevent, so a client still sending the old one
 /// gets `REQUEST_UNKNOWN_COMMAND` — which is what the number moving is for.
@@ -47,13 +75,13 @@ use crate::wire;
 /// always the file `:model_sync` rewrote (see this repo's model-config module,
 /// `src-elm/src/Session/ModelConfig.elm`).
 ///
-/// v18: `:cancel` gained one optional argument, `keep_steering` (stop the task,
+/// v18: `:cancel` gained one optional argument, `keep-steering` (stop the task,
 /// leave the queued steering to run next). The bare form every adapter sent
 /// before is unchanged, so this client was unaffected.
 ///
 /// v17: the command plane's vocabulary, and what a command accepts. CI is
 /// `{command_id, name, args}` and CO is `{command_id, result, is_error}` —
-/// "call_id"/"input"/"output" belong to the tool plane (AF/UF), where the id
+/// "call-id"/"input"/"output" belong to the tool plane (AF/UF), where the id
 /// is the provider's tool_call_id and the payloads are typed content. Every
 /// CO error code is renamed into one vocabulary whose first segment says what
 /// a caller can do about it (REQUEST_, CONFIG_, STATE_, IO_, INTERNAL_), so
@@ -88,7 +116,7 @@ use crate::wire;
 /// into a 2x2 — UX/AX (content) and AF/UF (function) — with the concrete kind
 /// carried as a content item's "type". The history id moved from a
 /// NUL-delimited prefix into the frame's top-level "id", and the tool-call id
-/// became "call_id" (freeing "id" to mean the history id everywhere).
+/// became "call-id" (freeing "id" to mean the history id everywhere).
 /// `ContentMeta` gained "time" (message time, persisted and replayed), and
 /// video fps/resolution became per-part.
 ///
@@ -100,25 +128,25 @@ use crate::wire;
 /// vocabulary.
 ///
 /// NOTE: the same number is written into every session file's frontmatter
-/// (`message_version: N`) and alayacore's loader demands an EXACT match, so a
+/// (`message-version: N`) and alayacore's loader demands an EXACT match, so a
 /// v16 file is refused by a v17 core before a single frame is written —
 /// the failure is startup exit 1 with the reason on stderr only. Users'
 /// existing sessions are affected by every bump, not just this one, and the
 /// reason is invisible in a GUI build (the core's stderr is not the terminal)
 /// unless this backend reads it — see `close_child_gracefully`'s twin, the
 /// disconnect path in `reader.rs`, for what reaches the user.
-pub const SUPPORTED_MESSAGE_VERSION: i64 = 20;
+pub const SUPPORTED_MESSAGE_VERSION: i64 = 22;
 
 /// How far into a session file its frontmatter is searched.
 ///
-/// The block is eight short scalar lines (created_at, updated_at,
-/// active_model, message_version, reasoning_level, context_tokens,
-/// video_fps, video_res), so this is generous by orders of magnitude; the
+/// The block is short scalar lines (created-at, updated-at, active-model,
+/// message-version, reasoning-level, context-tokens), so this is generous by
+/// orders of magnitude; the
 /// window exists so a file whose header is missing or absurd is reported as
 /// "unknown" rather than costing a read of the whole frame body.
 const SESSION_HEADER_WINDOW: u64 = 4096;
 
-/// The `message_version` recorded in a session file's frontmatter, `None` when
+/// The `message-version` recorded in a session file's frontmatter, `None` when
 /// the file has no readable header carrying the key.
 ///
 /// `None` means "unknown", NOT "compatible": the caller must let the core
@@ -147,7 +175,7 @@ pub fn session_file_message_version(path: &std::path::Path) -> Option<i64> {
         if line.trim() == "---" {
             break; // header ended without the key
         }
-        if let Some(value) = line.strip_prefix("message_version:") {
+        if let Some(value) = line.strip_prefix("message-version:") {
             return value.trim().parse::<i64>().ok();
         }
     }
@@ -219,7 +247,7 @@ pub const STDERR_TAIL_MAX_CHARS: usize = 400;
 ///
 /// alayacore reports here everything it cannot report over the wire, because
 /// the wire only exists once a session has started: a session file whose
-/// `message_version` it will not load, an unusable config, a tool it could not
+/// `message-version` it will not load, an unusable config, a tool it could not
 /// exec. Those abort startup BEFORE the first frame is written, so all the
 /// adapter used to observe was stdout EOF, and the whole story the user got
 /// was "Connection closed". In a packaged desktop build there is no terminal
@@ -571,7 +599,7 @@ pub fn prepend_rg_to_path(cmd: &mut Command, binary_path: &str) {
     }
 }
 
-/// Spawn alayacore briefly and verify its `message_version` matches
+/// Spawn alayacore briefly and verify its `message-version` matches
 /// `SUPPORTED_MESSAGE_VERSION`. Used by `check_alayacore` to gate the
 /// home-screen banner: a wrong version is just as unusable as a
 /// missing binary (the wire format has drifted), so the same
@@ -686,9 +714,9 @@ fn read_version_frame<R: Read>(reader: &mut R) -> Result<(), String> {
     }
     let observed = env
         .data
-        .get("message_version")
+        .get("message-version")
         .and_then(|v| v.as_i64())
-        .ok_or("alayacore's version frame is missing message_version")?;
+        .ok_or("alayacore's version frame is missing message-version")?;
     if observed != SUPPORTED_MESSAGE_VERSION {
         return Err(format!(
             "alayacore message version {observed} is incompatible with expected version {SUPPORTED_MESSAGE_VERSION}. Please upgrade alayacore."
@@ -1426,7 +1454,7 @@ mod tests {
         let dir = temp_path("sfv-v11");
         let p = write_session(
             &dir,
-            "---\ncreated_at: 2026-09-08T22:26:51+08:00\nmessage_version: 11\nreasoning_level: 2\n---\n\x00wirebody",
+            "---\ncreated-at: 2026-09-08T22:26:51+08:00\nmessage-version: 11\nreasoning-level: 2\n---\n\x00wirebody",
         );
         assert_eq!(session_file_message_version(&p), Some(11));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1436,7 +1464,7 @@ mod tests {
     fn a_crlf_header_is_read() {
         // Windows session files; `lines()` leaves the \r behind.
         let dir = temp_path("sfv-crlf");
-        let p = write_session(&dir, "---\r\nmessage_version: 12\r\n---\r\n");
+        let p = write_session(&dir, "---\r\nmessage-version: 12\r\n---\r\n");
         assert_eq!(session_file_message_version(&p), Some(12));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1454,15 +1482,15 @@ mod tests {
     #[test]
     fn a_header_without_the_key_is_unknown() {
         let dir = temp_path("sfv-nokey");
-        let p = write_session(&dir, "---\ncreated_at: 2026-09-08\nactive_model: \"M\"\n---\n");
+        let p = write_session(&dir, "---\ncreated-at: 2026-09-08\nactive-model: \"M\"\n---\n");
         assert_eq!(session_file_message_version(&p), None);
         // A truncated/unclosed header is the same answer: do not guess.
         let unclosed = dir.join("unclosed.alaya");
-        std::fs::write(&unclosed, "---\ncreated_at: x\n").unwrap();
+        std::fs::write(&unclosed, "---\ncreated-at: x\n").unwrap();
         assert_eq!(session_file_message_version(&unclosed), None);
         // And neither is a header whose value is not a number.
         let junk = dir.join("junk.alaya");
-        std::fs::write(&junk, "---\nmessage_version: twelve\n---\n").unwrap();
+        std::fs::write(&junk, "---\nmessage-version: twelve\n---\n").unwrap();
         assert_eq!(session_file_message_version(&junk), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1484,7 +1512,7 @@ mod tests {
         let dir = temp_path("sfv-body");
         let p = write_session(
             &dir,
-            "---\ncreated_at: x\n---\n\x00user message\x00message_version: 3\n",
+            "---\ncreated-at: x\n---\n\x00user message\x00message-version: 3\n",
         );
         assert_eq!(session_file_message_version(&p), None);
         let _ = std::fs::remove_dir_all(&dir);
@@ -1497,9 +1525,9 @@ mod tests {
         // core. `!=` -> `==` here would refuse every session on disk, and this
         // is the test that says so.
         let dir = temp_path("sfv-decide");
-        let matching = write_session(&dir, &format!("---\nmessage_version: {SUPPORTED_MESSAGE_VERSION}\n---\n"));
+        let matching = write_session(&dir, &format!("---\nmessage-version: {SUPPORTED_MESSAGE_VERSION}\n---\n"));
         assert_eq!(session_file_rejection(&matching), None);
-        let stale = write_session(&dir, "---\nmessage_version: 11\n---\n");
+        let stale = write_session(&dir, "---\nmessage-version: 11\n---\n");
         assert!(
             session_file_rejection(&stale)
                 .is_some_and(|m| m.contains("v11")),
@@ -1518,7 +1546,7 @@ mod tests {
     #[test]
     fn the_rejection_names_both_versions_and_says_the_file_is_untouched() {
         let dir = temp_path("sfv-msg");
-        let p = write_session(&dir, "---\nmessage_version: 11\n---\n");
+        let p = write_session(&dir, "---\nmessage-version: 11\n---\n");
         let msg = session_version_rejection(&p, 11);
         assert!(
             msg.contains("v11") && msg.contains(&format!("v{SUPPORTED_MESSAGE_VERSION}")),
@@ -1667,7 +1695,7 @@ mod tests {
     /// keeps passing while no longer describing a real mismatch.
     fn version_frame(version: i64) -> String {
         format!(
-            r#"{{"type":"version","data":{{"message_version":{version},"core_version":"test"}}}}"#
+            r#"{{"type":"version","data":{{"message-version":{version},"core-version":"test"}}}}"#
         )
     }
 
@@ -1683,7 +1711,7 @@ mod tests {
         ));
         bytes.extend_from_slice(&encode(
             "SM",
-            r#"{"type":"task","data":{"in_progress":false}}"#,
+            r#"{"type":"task","data":{"in-progress":false}}"#,
         ));
         let mut r = Cursor::new(bytes);
         read_version_frame(&mut r).expect("matching version must pass");
@@ -1722,12 +1750,12 @@ mod tests {
         let mut bytes = Vec::new();
         bytes.extend_from_slice(&encode(
             "SM",
-            r#"{"type":"version","data":{"core_version":"weird"}}"#,
+            r#"{"type":"version","data":{"core-version":"weird"}}"#,
         ));
         let mut r = Cursor::new(bytes);
         let err = read_version_frame(&mut r).expect_err("missing field must error");
         assert!(
-            err.contains("missing message_version"),
+            err.contains("missing message-version"),
             "error must call out the missing field: {err:?}"
         );
     }

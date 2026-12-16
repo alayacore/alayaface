@@ -36,9 +36,9 @@ func TestPendingCmdsBoundedByCap(t *testing.T) {
 
 func TestPendingCmdsLoadAndDelete(t *testing.T) {
 	p := newPendingCmds()
-	p.Store("call-1", "model_set")
+	p.Store("call-1", "model-set")
 	name, ok := p.LoadAndDelete("call-1")
-	if !ok || name != "model_set" {
+	if !ok || name != "model-set" {
 		t.Fatalf("LoadAndDelete = (%q, %v), want (model_set, true)", name, ok)
 	}
 	if _, ok := p.LoadAndDelete("call-1"); ok {
@@ -99,11 +99,11 @@ func idOf(i int) string {
 func TestPendingCmdsResolveWakesTheWaiterOnce(t *testing.T) {
 	p := newPendingCmds()
 	ch := p.Waiter("call-1")
-	p.Resolve("call-1", json.RawMessage(`{"is_error":false}`))
+	p.Resolve("call-1", json.RawMessage(`{"is-error":false}`))
 
 	select {
 	case raw := <-ch:
-		if string(raw) != `{"is_error":false}` {
+		if string(raw) != `{"is-error":false}` {
 			t.Fatalf("resolved with %q", raw)
 		}
 	default:

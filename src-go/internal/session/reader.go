@@ -286,13 +286,13 @@ func (s *Session) handleCmdOutputFrame(h *hub.Hub, rawValue string) {
 	jsonVal := rawJSON(rawValue)
 	var obj map[string]any
 	if err := json.Unmarshal([]byte(rawValue), &obj); err == nil {
-		if id, ok := obj["command_id"].(string); ok {
+		if id, ok := obj["command-id"].(string); ok {
 			if name, ok2 := s.PendingCmds.LoadAndDelete(id); ok2 {
 				obj["name"] = name
 			}
 			// Wake a sender blocked in SendCmdWait (the model write RPC waits
-			// on `model_load`'s CO). Resolved with the PARSED body so the
-			// caller reads is_error/result without re-parsing the frame.
+			// on `model-load`'s CO). Resolved with the PARSED body so the
+			// caller reads is-error/result without re-parsing the frame.
 			if b, err := json.Marshal(obj); err == nil {
 				s.PendingCmds.Resolve(id, b)
 			}
@@ -304,7 +304,7 @@ func (s *Session) handleCmdOutputFrame(h *hub.Hub, rawValue string) {
 	s.emitFrame(h, "CO", rawValue, jsonVal, &rawValue, nil, nil)
 }
 
-// handleSMFrame handles SM system message frames: caches model_list and
+// handleSMFrame handles SM system message frames: caches model-list and
 // forwards the envelope as {type, data}. Returns true for the core's terminal
 // frame (see endsTheSession).
 func (s *Session) handleSMFrame(h *hub.Hub, cache *ModelCache, rawValue string) bool {
@@ -314,8 +314,8 @@ func (s *Session) handleSMFrame(h *hub.Hub, cache *ModelCache, rawValue string) 
 		return false
 	}
 
-	// Cache model_list (before any other processing).
-	if env.Type == "model_list" {
+	// Cache model-list (before any other processing).
+	if env.Type == "model-list" {
 		var data struct {
 			Models []json.RawMessage `json:"models"`
 		}

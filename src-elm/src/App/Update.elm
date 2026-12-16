@@ -5868,8 +5868,8 @@ sessionDirsDecoder =
 -- Passed to Session.Selector.filterItems (and the overlay list view)
 -- to fuzzy-match the selector's search input.
 
-modelName : T.ModelInfo -> String
-modelName m =
+modelSearchKey : T.ModelInfo -> String
+modelSearchKey m =
     m.name
 
 
@@ -6026,7 +6026,7 @@ sessionModelKit =
         updateActiveSession model (\s -> { s | modelSelector = st })
     , setShow = \v model ->
         updateActiveSession model (\s -> { s | showModelSelector = v })
-    , nameOf = modelName
+    , nameOf = modelSearchKey
     , idOf = \m -> m.id
     , setIdOf = \newId m -> { m | id = newId }
     , draftOf = MC.draftFromModel
@@ -6115,7 +6115,7 @@ defaultModelsKit =
                 model.defaultModelsEditor
         in
         { model | defaultModelsEditor = { ed | show = v } }
-    , nameOf = modelName
+    , nameOf = modelSearchKey
     , idOf = \m -> m.id
     , setIdOf = \newId m -> { m | id = newId }
     , draftOf = MC.draftFromModel

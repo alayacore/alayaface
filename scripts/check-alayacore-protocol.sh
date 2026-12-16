@@ -28,6 +28,17 @@
 #                       rule that the client must not outdo `validateModel` —
 #                       and a kind the core drops is a declaration it skips the
 #                       whole entry over.
+#   6. the protocol-type
+#       vocabulary      — the values `model.conf`'s `protocol-type` takes, the
+#                       same set `validateModel` checks against. Same shape as
+#                       5 and the same damage in both directions: the client's
+#                       editor offers only what it lists, so a protocol the core
+#                       added is unselectable, and a value the client still
+#                       writes under the old spelling is one `validateModel`
+#                       rejects — which SKIPS the whole model entry, the loss
+#                       this repo's checks exist to prevent. v22 moved both:
+#                       `openai`→`openai-chat-completions` and two protocols
+#                       arrived, with no compatibility layer.
 #
 # This is the protocol-side twin of check-model-schema.sh, with the same two
 # modes:
@@ -39,11 +50,21 @@
 #   * otherwise (CI): compare against those fixtures — what the last such run
 #     left behind.
 #
-# When it goes red after an AlayaCore change, the fix is the five things the
+# When it goes red after an AlayaCore change, the fix is the six things the
 # list above names: bump both message_version constants, add the tag to both wire
 # modules, decide where the new state is read (or record why not), mirror the
-# command name, and add the modality to `Session.ModelConfig.modalityVocabulary`.
+# command name, add the modality to `Session.ModelConfig.modalityVocabulary`,
+# and add the protocol type to `Session.ModelConfig.protocolVocabulary`.
 set -euo pipefail
+
+# A name AlayaCore invents is lower-case kebab-case (its own rule: a config key,
+# a payload field, an SM type, a command name, a status, an error code). Every
+# extractor that reads one of those names uses this pattern, because a check
+# written against `[a-z_]+` stops matching the moment the core hyphenates and
+# then reports AGREEMENT while comparing nothing — the silent pass this whole
+# script exists to avoid. Words the core did not rename (the content kinds, the
+# session states) still match it; a hyphen is simply never there.
+NAME_RE='[a-z][a-z0-9]*(-[a-z0-9]+)*'
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CORE="${ALAYACORE_DIR:-$HOME/playground/alayacore}"
@@ -53,6 +74,7 @@ FIX_TAGS="$FIXDIR/alayacore-wire-tags.txt"
 FIX_STATES="$FIXDIR/alayacore-session-states.txt"
 FIX_COMMANDS="$FIXDIR/alayacore-commands.txt"
 FIX_MODALITIES="$FIXDIR/alayacore-input-modalities.txt"
+FIX_PROTOCOL_TYPES="$FIXDIR/alayacore-protocol-types.txt"
 
 R_CORE="$REPO/src-tauri/src/alayacore.rs"
 G_CORE="$REPO/src-go/internal/core/core.go"
@@ -128,7 +150,7 @@ resolve_state() {
       const=${name#protocol.}
       for file in "$C_PROTO" "$C_STATE"; do
         [[ -f "$file" ]] || continue
-        value=$(sed -nE "s/^[[:space:]]*$const[[:space:]]*=[[:space:]]*\"([a-z_]+)\".*/\1/p" "$file" | head -1)
+        value=$(sed -nE "s/^[[:space:]]*$const[[:space:]]*=[[:space:]]*\"($NAME_RE)\".*/\1/p" "$file" | head -1)
         if [[ -n "$value" ]]; then
           printf '%s\n' "$value"
           return 0
@@ -140,6 +162,42 @@ resolve_state() {
       printf '%s\n' "$name"
       ;;
   esac
+}
+
+# Map one protocol-type constant to the wire string it names.
+#
+# `ProtocolOpenAIChatCompletions = "openai-chat-completions"` is a literal in
+# protocol.go, the same shape as a content kind one level down.
+resolve_protocol_type() {
+  local name=$1 value
+  for file in "$C_PROTO" "$C_KINDS"; do
+    [[ -f "$file" ]] || continue
+    value=$(sed -nE "s/^[[:space:]]*$name[[:space:]]*=[[:space:]]*\"($NAME_RE)\".*/\1/p" "$file" | head -1)
+    if [[ -n "$value" ]]; then
+      printf '%s\n' "$value"
+      return 0
+    fi
+  done
+  return 0
+}
+
+# The values `model.conf`'s `protocol-type` takes — `protocol.ProtocolTypes`,
+# which is also what `validateModel` checks against, so this is the authority for
+# the client's vocabulary. Declaration order is preserved and NOT sorted: the
+# editor lists the choices in the core's order, so the comparison is against
+# the same order the user sees.
+core_protocol_types() {
+  [[ -f "$C_PROTO" ]] || return 1
+  local names const
+  # One name per line, in declaration order. `|| true` for the same reason as
+  # core_modalities: an empty result must reach require_min, not abort under
+  # `set -e -o pipefail`.
+  names=$(sed -n '/^var ProtocolTypes = \[\]string{/,/^}/p' "$C_PROTO" |
+    sed -nE 's/^[[:space:]]*(Protocol[A-Za-z0-9]+),?[[:space:]]*$/\1/p' || true)
+  [[ -n "$names" ]] || return 1
+  while read -r const; do
+    [[ -n "$const" ]] && resolve_protocol_type "$const"
+  done <<< "$names" | grep -v '^$' || true
 }
 
 # Only the lifecycle states the core BROADCASTS, which is not the whole
@@ -176,12 +234,12 @@ core_states() {
 core_commands() {
   [[ -f "$C_COMMANDS" ]] || return 1
   {
-    grep -oE 'CommandName[A-Za-z]+ += +"[a-z_]+"' "$C_COMMANDS" |
-      sed -E 's/.*"([a-z_]+)"/\1/'
+    grep -oE "CommandName[A-Za-z]+ += +\"($NAME_RE)\"" "$C_COMMANDS" |
+      sed -E "s/.*\"($NAME_RE)\"/\1/"
     # The short-form table's KEYS are the words a client may send ("q"), so
     # they belong in the accepted set: the core resolves them before dispatch.
     sed -n '/^var shortForms/,/^}/p' "$C_COMMANDS" |
-      sed -nE 's/^[[:space:]]*"([a-z_]+)":.*/\1/p'
+      sed -nE "s/^[[:space:]]*\"($NAME_RE)\":.*/\1/p"
   } | grep -v '^$' | sort -u
 }
 
@@ -195,14 +253,14 @@ resolve_kind() {
   local name=$1 file value alias
   for file in "$C_PROTO" "$C_KINDS"; do
     [[ -f "$file" ]] || continue
-    value=$(sed -nE "s/^[[:space:]]*$name[[:space:]]*=[[:space:]]*\"([a-z_]+)\".*/\1/p" "$file" | head -1)
+    value=$(sed -nE "s/^[[:space:]]*$name[[:space:]]*=[[:space:]]*\"($NAME_RE)\".*/\1/p" "$file" | head -1)
     if [[ -n "$value" ]]; then
       printf '%s\n' "$value"
       return 0
     fi
     alias=$(sed -nE "s/^[[:space:]]*$name[[:space:]]*=[[:space:]]*wire\.([A-Za-z]+).*/\1/p" "$file" | head -1)
     if [[ -n "$alias" && -f "$C_MEDIA" ]]; then
-      value=$(sed -nE "s/^[[:space:]]*$alias[[:space:]]*=[[:space:]]*\"([a-z_]+)\".*/\1/p" "$C_MEDIA" | head -1)
+      value=$(sed -nE "s/^[[:space:]]*$alias[[:space:]]*=[[:space:]]*\"($NAME_RE)\".*/\1/p" "$C_MEDIA" | head -1)
       if [[ -n "$value" ]]; then
         printf '%s\n' "$value"
         return 0
@@ -249,7 +307,16 @@ face_modalities() {
   # pipeline fails, and `set -e` would kill the script before require_min says
   # "fix the extractor" — the failure that reads as a check that ran.
   sed -n '/^modalityVocabulary[[:space:]]*=/,/\]/p' "$MC" |
-    grep -oE '"[a-z_]+"' | tr -d '"' | sort -u || true
+    grep -oE "\"($NAME_RE)\"" | tr -d '"' | sort -u || true
+}
+
+# The Elm-side protocol-type vocabulary, the same shape and the same reason:
+# anchored on the definition, closed at the bracket, and NOT sorted — the editor
+# lists the choices in the order the list is written, and the core lists them in
+# its own declaration order, so the two are compared as ordered lists.
+face_protocol_types() {
+  sed -n '/^protocolVocabulary[[:space:]]*=/,/\]/p' "$MC" |
+    grep -oE "\"($NAME_RE)\"" | tr -d '"' || true
 }
 
 # Production source, with the test code removed. Rust's tests live in the same
@@ -290,11 +357,11 @@ face_commands() {
   {
     printf '%s\n' "$src" |
       grep -E 'send_cmd|SendCmd\(|sendCmdLocked\(' |
-      grep -oE '"[a-z_][a-z_]+"' | tr -d '"'
+      grep -oE "\"($NAME_RE)\"" | tr -d '"'
     printf '%s\n' "$src" |
-      sed -nE 's/^[[:space:]]*[Nn]ame: *"([a-z_][a-z_]+)".*/\1/p'
+      sed -nE "s/^[[:space:]]*[Nn]ame: *\"($NAME_RE)\".*/\1/p"
     # commands/cmd.rs::alayacore_confirm and handlers/cmd.go::ConfirmTool.
-    printf '%s\n' tool_confirm tool_decline
+    printf '%s\n' tool-confirm tool-decline
   } | sort -u
 }
 
@@ -345,9 +412,10 @@ if EXPECT_VERSION=$(core_version 2>/dev/null) && [[ -n "${EXPECT_VERSION:-}" ]];
   mapfile -t EXPECT_STATES < <(core_states)
   mapfile -t EXPECT_COMMANDS < <(core_commands)
   mapfile -t EXPECT_MODALITIES < <(core_modalities)
+  mapfile -t EXPECT_PROTOCOL_TYPES < <(core_protocol_types)
 else
   echo "AlayaCore not found ($C_WIRE) — checking against the fixtures in $FIXDIR" >&2
-  for f in "$FIX_VERSION" "$FIX_TAGS" "$FIX_STATES" "$FIX_COMMANDS" "$FIX_MODALITIES"; do
+  for f in "$FIX_VERSION" "$FIX_TAGS" "$FIX_STATES" "$FIX_COMMANDS" "$FIX_MODALITIES" "$FIX_PROTOCOL_TYPES"; do
     [[ -f "$f" ]] || { echo "✗ no fixture at $f — run this script with AlayaCore checked out" >&2; exit 1; }
   done
   REGEN=0
@@ -356,6 +424,7 @@ else
   mapfile -t EXPECT_STATES < <(grep -v '^[[:space:]]*#' "$FIX_STATES" | grep -v '^[[:space:]]*$')
   mapfile -t EXPECT_COMMANDS < <(grep -v '^[[:space:]]*#' "$FIX_COMMANDS" | grep -v '^[[:space:]]*$')
   mapfile -t EXPECT_MODALITIES < <(grep -v '^[[:space:]]*#' "$FIX_MODALITIES" | grep -v '^[[:space:]]*$')
+  mapfile -t EXPECT_PROTOCOL_TYPES < <(grep -v '^[[:space:]]*#' "$FIX_PROTOCOL_TYPES" | grep -v '^[[:space:]]*$')
 fi
 
 [[ -n "$EXPECT_VERSION" ]] || { echo "✗ no message_version found in $C_STATE" >&2; exit 1; }
@@ -363,6 +432,11 @@ require_min "wire tag" "${#EXPECT_TAGS[@]}" 10 || exit 1
 require_min "broadcast session state" "${#EXPECT_STATES[@]}" 2 || exit 1
 require_min "registered command" "${#EXPECT_COMMANDS[@]}" 10 || exit 1
 require_min "input modality" "${#EXPECT_MODALITIES[@]}" 3 || exit 1
+# Two was the credible minimum before v22 added the Responses and Gemini
+# protocols; the floor stays at two so an extractor that finds nothing is
+# reported as broken, and the comparison against the fixture catches a
+# partial extraction.
+require_min "protocol type" "${#EXPECT_PROTOCOL_TYPES[@]}" 2 || exit 1
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -444,6 +518,29 @@ if ! diff -q "$tmp/modalities_core" "$tmp/modalities_face" >/dev/null; then
   fail=1
 fi
 
+# 6. every protocol type the core speaks must be one the client's editor offers,
+#    and the reverse. Unlike 5 this compares ORDER: the editor renders the
+#    choices in the order the list is written, so a reordered list is a real
+#    (if cosmetic) difference the diff reports, and `comm` would hide it.
+face_protocol_types > "$tmp/protocol_types_face"
+require_min "protocol type (this repo)" "$(wc -l < "$tmp/protocol_types_face")" 2 || fail=1
+printf '%s\n' "${EXPECT_PROTOCOL_TYPES[@]}" > "$tmp/protocol_types_core"
+if ! diff -q "$tmp/protocol_types_core" "$tmp/protocol_types_face" >/dev/null; then
+  # comm needs sorted input; the comparison above is deliberately order-sensitive,
+  # so the diagnostics sort their own copies rather than changing what is compared.
+  sort "$tmp/protocol_types_core" > "$tmp/protocol_types_core.sorted"
+  sort "$tmp/protocol_types_face" > "$tmp/protocol_types_face.sorted"
+  echo "✗ the protocol-type vocabulary differs from AlayaCore's protocol.ProtocolTypes"
+  echo "  the core speaks, AlayaFace does not offer: $(comm -23 "$tmp/protocol_types_core.sorted" "$tmp/protocol_types_face.sorted" | tr '\n' ' ')"
+  echo "  AlayaFace offers, the core does not speak: $(comm -13 "$tmp/protocol_types_core.sorted" "$tmp/protocol_types_face.sorted" | tr '\n' ' ')"
+  echo "  Both are model.conf bugs, and the second is the destructive one: a value the"
+  echo "  client writes under a spelling the core renamed is rejected by validateModel,"
+  echo "  which SKIPS the whole model entry — the model is deleted on save and the only"
+  echo "  explanation is a CONFIG_MODEL_INVALID reply that arrives afterwards."
+  echo "  Fix protocolVocabulary in $MC — do not widen it past the core."
+  fail=1
+fi
+
 # ─── Refresh the fixtures when the core was the authority ───────────
 #
 # Written unconditionally on a live-core run (not only on drift), so the
@@ -484,10 +581,15 @@ if (( REGEN )); then
       "protocol/kinds.go (planeKinds), protocol/protocol.go (Type*), wire/media.go (Kind*)"
     printf '%s\n' "${EXPECT_MODALITIES[@]}"
   } > "$FIX_MODALITIES"
+  {
+    fixture_header "the protocol types the core speaks — protocol.ProtocolTypes, resolved through protocol.go's Protocol* constants. This is the vocabulary model.conf's protocol-type takes and what validateModel checks it against, so Session.ModelConfig.protocolVocabulary must match it exactly, IN ORDER: the editor lists the choices in that order" \
+      "protocol/protocol.go (ProtocolTypes), resolved through its Protocol* constants"
+    printf '%s\n' "${EXPECT_PROTOCOL_TYPES[@]}"
+  } > "$FIX_PROTOCOL_TYPES"
 fi
 
 if (( fail )); then
   echo "✗ protocol drift — see the lines above"
   exit 1
 fi
-echo "✓ protocol OK — message_version $EXPECT_VERSION; ${#EXPECT_TAGS[@]} tags; states [${EXPECT_STATES[*]}]; $(wc -l < "$tmp/commands_face") sent commands all registered (of ${#EXPECT_COMMANDS[@]}); input modalities [$(tr '\n' ' ' < "$tmp/modalities_face" | sed 's/ *$//')]"
+echo "✓ protocol OK — message_version $EXPECT_VERSION; ${#EXPECT_TAGS[@]} tags; states [${EXPECT_STATES[*]}]; $(wc -l < "$tmp/commands_face") sent commands all registered (of ${#EXPECT_COMMANDS[@]}); input modalities [$(tr '\n' ' ' < "$tmp/modalities_face" | sed 's/ *$//')]; protocol types [$(tr '\n' ' ' < "$tmp/protocol_types_face" | sed 's/ *$//')]"

@@ -122,7 +122,7 @@ pub(crate) fn resolve_binary(binary_path: &str) -> String {
 
 /// Send a command to a session as a CI frame (the command RPC protocol).
 ///
-/// Generates a command ID, serializes `{"command_id","name","args"}` into a CI
+/// Generates a command ID, serializes `{"command-id","name","args"}` into a CI
 /// frame, and records the command ID → name mapping so the stdout reader can
 /// attach the command name to the matching CO frame (CO carries only the ID).
 /// Returns the generated command ID on success.
@@ -140,7 +140,7 @@ pub(crate) async fn send_cmd(
     // Register the mapping BEFORE writing the frame — the CO reply can
     // arrive as soon as the CI frame is flushed.
     refs.pending_commands.insert(id.clone(), name.to_string()).await;
-    let payload = serde_json::json!({ "command_id": id, "name": name, "args": args });
+    let payload = serde_json::json!({ "command-id": id, "name": name, "args": args });
     if let Err(e) = write_frame_to(&refs, session_id, wire::TAG_CMD_INPUT, &payload.to_string()).await {
         refs.pending_commands.remove(&id).await;
         return Err(e);
@@ -151,7 +151,7 @@ pub(crate) async fn send_cmd(
 /// Send a command and WAIT for its CO, returning the parsed answer.
 ///
 /// Only for commands whose result the caller must act on before replying to
-/// the client — the model write RPC uses it to learn whether `model_load`
+/// the client — the model write RPC uses it to learn whether `model-load`
 /// accepted the file it just committed (and to roll back if not). Everything
 /// else stays fire-and-forget: the CO is broadcast to the UI, and blocking the
 /// caller on it would serialize work the core does asynchronously.
@@ -169,7 +169,7 @@ pub(crate) async fn send_cmd_wait(
     let refs = crate::session::refs(sessions, session_id).await?;
     refs.pending_commands.insert(id.clone(), name.to_string()).await;
     let rx = refs.pending_commands.waiter(&id);
-    let payload = serde_json::json!({ "command_id": id, "name": name, "args": args });
+    let payload = serde_json::json!({ "command-id": id, "name": name, "args": args });
     if let Err(e) = write_frame_to(&refs, session_id, wire::TAG_CMD_INPUT, &payload.to_string()).await {
         refs.pending_commands.remove(&id).await;
         refs.pending_commands.drop_waiter(&id);

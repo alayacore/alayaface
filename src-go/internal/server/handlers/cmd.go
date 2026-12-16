@@ -84,7 +84,7 @@ func CancelTask(h *Handler, w http.ResponseWriter, r *http.Request) error {
 	return writeResult(w, nil)
 }
 
-// ModelSet sends the "model_set" command (modelId as argument string).
+// ModelSet sends the "model-set" command (modelId as argument string).
 func ModelSet(h *Handler, w http.ResponseWriter, r *http.Request) error {
 	var args struct {
 		SessionID string `json:"sessionId"`
@@ -97,13 +97,13 @@ func ModelSet(h *Handler, w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.SendCmd("model_set", fmt.Sprintf("%d", args.ModelID)); err != nil {
+	if _, err := s.SendCmd("model-set", fmt.Sprintf("%d", args.ModelID)); err != nil {
 		return err
 	}
 	return writeResult(w, nil)
 }
 
-// Reason sends the "reasoning_level_set" command (level 0|1|2 as argument).
+// Reason sends the "reasoning-level-set" command (level 0|1|2 as argument).
 func Reason(h *Handler, w http.ResponseWriter, r *http.Request) error {
 	var args struct {
 		SessionID string `json:"sessionId"`
@@ -116,7 +116,7 @@ func Reason(h *Handler, w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.SendCmd("reasoning_level_set", fmt.Sprintf("%d", args.Level)); err != nil {
+	if _, err := s.SendCmd("reasoning-level-set", fmt.Sprintf("%d", args.Level)); err != nil {
 		return err
 	}
 	return writeResult(w, nil)
@@ -133,8 +133,8 @@ func Reason(h *Handler, w http.ResponseWriter, r *http.Request) error {
 //   - the previous text is kept, so a refusal can put it back;
 //   - the file is written atomically and 0600 (it can hold the only copy of an
 //     API key, and AlayaCore writes it 0600);
-//   - model_load is sent with a WAIT on its CO, and an error result (a busy
-//     session is the common one — model_load is idle-only) restores the
+//   - model-load is sent with a WAIT on its CO, and an error result (a busy
+//     session is the common one — model-load is idle-only) restores the
 //     previous file before the error reaches the UI.
 //
 // The model list the core broadcasts on success refreshes the session's rows
@@ -164,38 +164,43 @@ func WriteSessionModels(h *Handler, w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 
-	raw, loadErr := s.SendCmdWait("model_load", "", 5*time.Second)
+	raw, loadErr := s.SendCmdWait("model-load", "", 5*time.Second)
 	if loadErr != nil {
 		restoreModelConf(path, previous, existed)
 		return loadErr
 	}
 
 	var co struct {
-		IsError bool `json:"is_error"`
+		IsError bool `json:"is-error"`
 		Result  struct {
-			Code    string `json:"code"`
-			Message string `json:"message"`
+			Code string `json:"code"`
+			Text string `json:"text"`
 		} `json:"result"`
 	}
 	if err := json.Unmarshal(raw, &co); err != nil {
 		restoreModelConf(path, previous, existed)
-		return fmt.Errorf("model_load: unreadable result: %w", err)
+		return fmt.Errorf("model-load: unreadable result: %w", err)
 	}
 	if co.IsError {
 		restoreModelConf(path, previous, existed)
-		// A CONFIG_* refusal happened INSIDE the handler, and model_load
+		// A config-* refusal happened INSIDE the handler, and model-load
 		// replaces the in-memory list BEFORE it reports validation errors
 		// (loadFromFile runs first). Restoring the file alone would leave the
 		// running session on the candidate, so reload the restored file to make
-		// memory and disk agree again. A STATE_* refusal (the usual one:
-		// model_load is idle-only) never entered the handler and changed
+		// memory and disk agree again. A state-* refusal (the usual one:
+		// model-load is idle-only) never entered the handler and changed
 		// nothing.
-		if strings.HasPrefix(co.Result.Code, "CONFIG_") {
-			_, _ = s.SendCmd("model_load", "")
+		//
+		// v22 lower-cased the codes, so the prefix is lower case too: an
+		// upper-case comparison here matches nothing and the reload is
+		// silently skipped, leaving memory on the refused candidate while the
+		// file holds the restored one.
+		if strings.HasPrefix(co.Result.Code, "config-") {
+			_, _ = s.SendCmd("model-load", "")
 		}
-		msg := co.Result.Message
+		msg := co.Result.Text
 		if msg == "" {
-			msg = "model_load failed"
+			msg = "model-load failed"
 		}
 		return fmt.Errorf("%s", msg)
 	}
@@ -231,9 +236,9 @@ func ConfirmTool(h *Handler, w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	name := "tool_decline"
+	name := "tool-decline"
 	if args.Allowed {
-		name = "tool_confirm"
+		name = "tool-confirm"
 	}
 	if _, err := s.SendCmd(name, args.ID); err != nil {
 		return err
@@ -241,7 +246,7 @@ func ConfirmTool(h *Handler, w http.ResponseWriter, r *http.Request) error {
 	return writeResult(w, nil)
 }
 
-// McpDecline sends the "mcp_decline" command for a server.
+// McpDecline sends the "mcp-decline" command for a server.
 func McpDecline(h *Handler, w http.ResponseWriter, r *http.Request) error {
 	var args struct {
 		SessionID string `json:"sessionId"`
@@ -254,13 +259,13 @@ func McpDecline(h *Handler, w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.SendCmd("mcp_decline", args.Server); err != nil {
+	if _, err := s.SendCmd("mcp-decline", args.Server); err != nil {
 		return err
 	}
 	return writeResult(w, nil)
 }
 
-// McpCancel sends the "mcp_skip" command (cancels MCP initialization).
+// McpCancel sends the "mcp-skip" command (cancels MCP initialization).
 func McpCancel(h *Handler, w http.ResponseWriter, r *http.Request) error {
 	var args struct {
 		SessionID string `json:"sessionId"`
@@ -272,7 +277,7 @@ func McpCancel(h *Handler, w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.SendCmd("mcp_skip", ""); err != nil {
+	if _, err := s.SendCmd("mcp-skip", ""); err != nil {
 		return err
 	}
 	return writeResult(w, nil)

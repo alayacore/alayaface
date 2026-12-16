@@ -3,17 +3,17 @@
 # scripts/check-model-schema.sh that last touched this file.
 # AlayaCore is a separate repo and is absent in CI, so this is what
 # the schema check compares against there.
-api_key
-base_url
-context_limit
+api-key
+base-url
+context-limit
 id
-input_modalities
-max_tokens
-model_name
+input-modalities
+max-tokens
+model-id
 name
-protocol_type
-reasoning_0
-reasoning_1
-reasoning_2
-reasoning_field
-serial_tool_calls
+protocol-type
+reasoning-0
+reasoning-1
+reasoning-2
+reasoning-field
+serial-tool-calls

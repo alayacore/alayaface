@@ -22,7 +22,7 @@ Why one module for all three: AlayaFace writes `model.conf` as a whole file
 (since v19 there is no wire command that carries a model list any more), and
 AlayaCore reads the file back, so an entry this module cannot express is a
 line it deletes from the user's config. That is a destructive round trip:
-the model keeps answering, `reasoning_field` is gone, the REASONING window
+the model keeps answering, `reasoning-field` is gone, the REASONING window
 never appears again, and nothing anywhere reports it.
 
 So these must agree, and ModelConfigTest asserts that they do:
@@ -66,9 +66,9 @@ import Session.Types exposing (ModelDraft, ModelInfo)
 type FieldKind
     = Text
     | Number
-      -- Raw provider JSON (the `reasoning_N` request-body blocks).
+      -- Raw provider JSON (the `reasoning-N` request-body blocks).
     | Json
-      -- A JSON array of names from a closed vocabulary — `input_modalities`.
+      -- A JSON array of names from a closed vocabulary — `input-modalities`.
       -- Distinct from `Json` because its emptiness MEANS something (no value
       -- = not declared, `[]` = declared empty) and its contents are values
       -- AlayaCore will refuse the entry over, so "it parses" is not enough.
@@ -94,7 +94,7 @@ type alias Field =
       -- at Save is what keeps the form from handing the user that error at all.
       --
       -- Mirrored from `model_manager.go:validateModel` (the three are
-      -- `protocol_type`, `base_url`, `model_name`). `name` is NOT required
+      -- `protocol-type`, `base-url`, `model-id`). `name` is NOT required
       -- there, and this table does not invent a stricter rule than the core:
       -- a nameless entry is still a working entry, so `displayOf` exists to
       -- keep it visible in a list instead.
@@ -104,7 +104,7 @@ type alias Field =
     }
 
 
-{-| The values `input_modalities` accepts, exactly spelled and case-sensitive.
+{-| The values `input-modalities` accepts, exactly spelled and case-sensitive.
 
 A copy of AlayaCore's `protocol.PlaneKinds(protocol.PlaneUser)`
 (`internal/protocol/kinds.go`): the five content kinds a user message may
@@ -127,6 +127,34 @@ modalityVocabulary =
     [ "text", "image", "video", "audio", "document" ]
 
 
+{-| The values `protocol-type` accepts, exactly spelled and case-sensitive, in
+AlayaCore's declaration order — the editor lists the choices in this order.
+
+A copy of AlayaCore's `protocol.ProtocolTypes`
+(`internal/protocol/protocol.go`): the wire protocols this build dispatches on,
+which is also the set `validateModel` checks against, so a value outside it
+makes the core SKIP the whole entry.
+
+The same drift story as `modalityVocabulary`, and one more consequence: these
+names name a WIRE, not a vendor. v22 renamed `openai` → `openai-chat-completions`
+and `anthropic` → `anthropic-messages` for exactly that reason, and added the
+Responses and Gemini protocols; the core keeps no compatibility layer, so a
+client still writing `openai` has its model entry dropped on save.
+`make check-protocol` compares this list against `ProtocolTypes`
+(`testdata/alayacore-protocol-types.txt`), and unlike the modality list it
+compares ORDER as well as membership.
+
+`fields`' protocol choice is the only reader.
+-}
+protocolVocabulary : List String
+protocolVocabulary =
+    [ "openai-chat-completions"
+    , "openai-responses"
+    , "anthropic-messages"
+    , "google-generate-content"
+    ]
+
+
 {-| The model.conf keys AlayaFace models and edits, in display order.
 
 `id` is absent on purpose: AlayaCore assigns it at runtime (`config:"-"`),
@@ -138,59 +166,58 @@ fields =
         "Display name; must be unique in the list."
         .name
         (\v d -> { d | name = v })
-    , requiredChoice "protocol_type" "Protocol Type" "Wire protocol of the endpoint."
-        [ ( "openai", "openai" )
-        , ( "anthropic", "anthropic" )
-        ]
+    , requiredChoice "protocol-type" "Protocol Type"
+        "Which wire the endpoint speaks. The value names the wire, not the vendor."
+        (List.map (\protocol -> ( protocol, protocol )) protocolVocabulary)
         .protocolType
         (\v d -> { d | protocolType = v })
-    , requiredField "base_url" Text "Base URL" "https://api.openai.com/v1"
+    , requiredField "base-url" Text "Base URL" "https://api.openai.com/v1"
         "API server URL the entry talks to."
         .baseUrl
         (\v d -> { d | baseUrl = v })
-    , field "api_key" Text "API Key" "sk-..."
+    , field "api-key" Text "API Key" "sk-..."
         ""
         .apiKey
         (\v d -> { d | apiKey = v })
-    , requiredField "model_name" Text "Model Name" "gpt-4o"
-        "Model identifier sent to the API."
-        .modelName
-        (\v d -> { d | modelName = v })
-    , field "context_limit" Number "Context Limit" "0"
+    , requiredField "model-id" Text "Model ID" "gpt-4o"
+        "The identifier the endpoint resolves — not the label `Name` above."
+        .modelId
+        (\v d -> { d | modelId = v })
+    , field "context-limit" Number "Context Limit" "0"
         "Maximum context in tokens; 0 = unlimited."
         .contextLimit
         (\v d -> { d | contextLimit = v })
-    , field "max_tokens" Number "Max Tokens" "0"
+    , field "max-tokens" Number "Max Tokens" "0"
         "Maximum output tokens; 0 = provider default."
         .maxTokens
         (\v d -> { d | maxTokens = v })
-    , field "reasoning_field" Text "Reasoning Field" "reasoning_content"
+    , field "reasoning-field" Text "Reasoning Field" "reasoning_content"
         "Response key carrying reasoning text — OpenAI protocol only. Empty = reasoning_content (DeepSeek, GLM, MiniMax, Qwen); use reasoning for vLLM and OpenRouter."
         .reasoningField
         (\v d -> { d | reasoningField = v })
-    , field "reasoning_0" Json "Reasoning JSON · Off"
+    , field "reasoning-0" Json "Reasoning JSON · Off"
         "e.g. {\"thinking\":{\"type\":\"disabled\"}}"
         "Provider JSON merged into the request body at reasoning level Off. Empty = send nothing."
         .reasoning0
         (\v d -> { d | reasoning0 = v })
-    , field "reasoning_1" Json "Reasoning JSON · Balanced"
+    , field "reasoning-1" Json "Reasoning JSON · Balanced"
         "e.g. {\"thinking\":{\"type\":\"enabled\"},\"reasoning_effort\":\"high\"}"
         "Same, at level Balanced."
         .reasoning1
         (\v d -> { d | reasoning1 = v })
-    , field "reasoning_2" Json "Reasoning JSON · Deep"
+    , field "reasoning-2" Json "Reasoning JSON · Deep"
         "e.g. {\"thinking\":{\"type\":\"enabled\"},\"reasoning_effort\":\"max\"}"
         "Same, at level Deep."
         .reasoning2
         (\v d -> { d | reasoning2 = v })
-    , choice "serial_tool_calls" "Tool Calls"
+    , choice "serial-tool-calls" "Tool Calls"
         "Serial is for models and servers with no notion of parallel tool calls. For an OpenAI endpoint it also asks the server not to parallelize."
         [ ( "false", "Concurrent (default)" )
         , ( "true", "Serial — one at a time, in order" )
         ]
         .serialToolCalls
         (\v d -> { d | serialToolCalls = v })
-    , modalities "input_modalities" "Input Modalities" "[\"text\",\"image\"]"
+    , modalities "input-modalities" "Input Modalities" "[\"text\",\"image\"]"
         ("Media this model accepts, as a JSON array from "
             ++ String.join ", " modalityVocabulary
             ++ ". Empty = not declared, so the protocol decides; [] = no media, which reads the same as [\"text\"]."
@@ -234,7 +261,7 @@ choice key label hint options get set =
     field key (Choice options) label "" hint get set
 
 
-{-| The `input_modalities` control. Not a `choice`: the value is a SET, it may
+{-| The `input-modalities` control. Not a `choice`: the value is a SET, it may
 be empty in two different ways (undeclared and `[]`), and the file spells it as
 a JSON array, so it is edited as that text.
 
@@ -248,7 +275,7 @@ modalities key label placeholderText hint get set =
 
 
 {-| A `choice` whose key AlayaCore requires. Separate from `choice` because the
-two facts are independent: `serial_tool_calls` is a control that can never hold
+two facts are independent: `serial-tool-calls` is a control that can never hold
 an empty value AND is optional in `model.conf` (absent = false), so "the control
 cannot be blank" must not be read as "the core requires it" — that
 conflation would refuse saves the core accepts.
@@ -290,10 +317,10 @@ emptyDraft : ModelDraft
 emptyDraft =
     { id = 0
     , name = ""
-    , protocolType = "openai"
+    , protocolType = "openai-chat-completions"
     , baseUrl = ""
     , apiKey = ""
-    , modelName = ""
+    , modelId = ""
     , contextLimit = "0"
     , maxTokens = "0"
     , reasoningField = ""
@@ -316,7 +343,7 @@ draftFromModel m =
     , protocolType = m.protocolType
     , baseUrl = m.baseUrl
     , apiKey = m.apiKey
-    , modelName = m.modelName
+    , modelId = m.modelId
     , contextLimit = String.fromInt m.contextLimit
     , maxTokens = String.fromInt m.maxTokens
     , reasoningField = m.reasoningField
@@ -336,7 +363,7 @@ modelFromDraft d =
     , protocolType = String.trim d.protocolType
     , baseUrl = String.trim d.baseUrl
     , apiKey = d.apiKey
-    , modelName = String.trim d.modelName
+    , modelId = String.trim d.modelId
     , contextLimit = numberOrZero d.contextLimit
     , maxTokens = numberOrZero d.maxTokens
     , reasoningField = String.trim d.reasoningField
@@ -370,7 +397,7 @@ numberOrZero text =
     String.trim text |> String.toInt |> Maybe.withDefault 0
 
 
-{-| Canonicalize a `reasoning_N` block.
+{-| Canonicalize a `reasoning-N` block.
 
 Key order and whitespace are the user's business, so parsable text is
 re-emitted compactly. Unparsable text is kept as typed, which is not a
@@ -402,7 +429,7 @@ canonicalJson text =
             trimmed
 
 
-{-| Canonicalize an `input_modalities` declaration.
+{-| Canonicalize an `input-modalities` declaration.
 
 Three shapes, and the difference between the first two is the whole point:
 
@@ -456,7 +483,7 @@ Two rules, and the second is the one that saves data:
     unparsable provider JSON or a non-numeric token limit without inventing a
     value, and inventing one is precisely the silent data loss this module
     exists to prevent. `Choice` refuses anything outside its options, which is
-    also how an empty `protocol_type` is caught.
+    also how an empty `protocol-type` is caught.
 
 `Overlay.ModelEditor` shows these against the offending field and disables
 Save; `App.SelectorKit.editSave` refuses on them too, so neither end can be
@@ -518,7 +545,7 @@ jsonProblem f text =
                 Just ( f.key, f.label ++ " is not valid JSON (" ++ jsonReason err ++ ")" )
 
 
-{-| Why a `input_modalities` declaration would not survive AlayaCore's own
+{-| Why a `input-modalities` declaration would not survive AlayaCore's own
 check, reported before Save instead of after the entry is gone.
 
 Mirrors `validateModel`, and deliberately does not outdo it:
@@ -527,7 +554,7 @@ Mirrors `validateModel`, and deliberately does not outdo it:
     `[]string`, and a value it cannot read is one of the FATAL parse keys, so
     the entry is skipped rather than loaded with a default;
   * every string must be in `modalityVocabulary` — the core skips the entry on
-    an unknown one ("unknown input_modalities value \"vision\" ...");
+    an unknown one ("unknown input-modalities value \"vision\" ...");
   * an empty array is legal and means "no media"; `\"\"` (no declaration at
     all) is legal too, and means the protocol decides;
   * duplicates are NOT refused: `FitInputModalities` builds a set from the
@@ -614,7 +641,7 @@ numberProblem f text =
 hand-written into `model.conf` (or created by an older client) can have a blank
 `name` and still work perfectly. The lists title their rows with `name`, so a
 blank one renders an empty row: present, selectable, and impossible to tell
-apart from the other empty row. `model_name` is the next-best handle because it
+apart from the other empty row. `model-id` is the next-best handle because it
 is the string that actually identifies the endpoint, and the numeric `id` is the
 last resort so a row is never blank.
 
@@ -627,8 +654,8 @@ displayOf m =
     if String.trim m.name /= "" then
         m.name
 
-    else if String.trim m.modelName /= "" then
-        m.modelName
+    else if String.trim m.modelId /= "" then
+        m.modelId
 
     else
         "model " ++ String.fromInt m.id
@@ -708,8 +735,8 @@ modalitiesDigest text =
 {-| Decode one `model_list` entry.
 
 Absent optional keys take AlayaCore's zero values, which is what every
-model.conf written before them means: numbers 0, `reasoning_field` ""
-(whose provider default is `reasoning_content`), `serial_tool_calls` false
+model.conf written before them means: numbers 0, `reasoning-field` ""
+(whose provider default is `reasoning_content`), `serial-tool-calls` false
 (concurrent execution).
 -}
 modelInfoDecoder : D.Decoder ModelInfo
@@ -717,17 +744,17 @@ modelInfoDecoder =
     D.succeed ModelInfo
         |> andMap (D.field "id" D.int)
         |> andMap (D.field "name" D.string)
-        |> andMap (D.field "protocol_type" D.string)
-        |> andMap (D.field "base_url" D.string)
-        |> andMap (D.field "api_key" D.string)
-        |> andMap (D.field "model_name" D.string)
-        |> andMap (optional D.int 0 "context_limit")
-        |> andMap (optional D.int 0 "max_tokens")
-        |> andMap (optional D.string "" "reasoning_field")
-        |> andMap (jsonBlock "reasoning_0")
-        |> andMap (jsonBlock "reasoning_1")
-        |> andMap (jsonBlock "reasoning_2")
-        |> andMap (optional D.bool False "serial_tool_calls")
+        |> andMap (D.field "protocol-type" D.string)
+        |> andMap (D.field "base-url" D.string)
+        |> andMap (D.field "api-key" D.string)
+        |> andMap (D.field "model-id" D.string)
+        |> andMap (optional D.int 0 "context-limit")
+        |> andMap (optional D.int 0 "max-tokens")
+        |> andMap (optional D.string "" "reasoning-field")
+        |> andMap (jsonBlock "reasoning-0")
+        |> andMap (jsonBlock "reasoning-1")
+        |> andMap (jsonBlock "reasoning-2")
+        |> andMap (optional D.bool False "serial-tool-calls")
         |> andMap modalitiesDecoder
         |> andMap extrasDecoder
 
@@ -742,7 +769,7 @@ optional decoder default key =
     D.maybe (D.field key decoder) |> D.map (Maybe.withDefault default)
 
 
-{-| `input_modalities`, the one optional key whose EMPTY value is a
+{-| `input-modalities`, the one optional key whose EMPTY value is a
 declaration rather than an absence.
 
 AlayaCore sends `null` for "not declared" and `[]` for "declared, no media",
@@ -758,7 +785,7 @@ declared" instead of failing the whole model list.
 -}
 modalitiesDecoder : D.Decoder String
 modalitiesDecoder =
-    D.maybe (D.field "input_modalities" (D.nullable (D.list D.string)))
+    D.maybe (D.field "input-modalities" (D.nullable (D.list D.string)))
         |> D.map
             (\declared ->
                 case declared of
@@ -773,7 +800,7 @@ modalitiesDecoder =
             )
 
 
-{-| A `reasoning_N` block is raw provider JSON on the wire (AlayaCore types
+{-| A `reasoning-N` block is raw provider JSON on the wire (AlayaCore types
 it `json.RawMessage`); the editor edits it as text. -}
 jsonBlock : String -> D.Decoder String
 jsonBlock key =
@@ -840,11 +867,11 @@ Every modeled key is written, because the file REPLACES the list: an omitted
 key is a deleted line. The exceptions are the ones AlayaCore's own writer
 omits (`omitempty`), so an unchanged entry round-trips byte for byte:
 
-  * `context_limit` / `max_tokens` when 0 (0 is the documented default);
-  * an empty `reasoning_N`, which is also how the user clears one;
-  * `reasoning_field` when empty (the provider default);
-  * `serial_tool_calls` when false;
-  * `input_modalities` when UNDECLARED — but an empty declaration (`[]`) IS
+  * `context-limit` / `max-tokens` when 0 (0 is the documented default);
+  * an empty `reasoning-N`, which is also how the user clears one;
+  * `reasoning-field` when empty (the provider default);
+  * `serial-tool-calls` when false;
+  * `input-modalities` when UNDECLARED — but an empty declaration (`[]`) IS
     written, because `omitempty` upstream cannot express it and dropping the
     line would turn "takes no media" into "not declared".
 
@@ -855,37 +882,37 @@ encodeModel m =
     String.join "\n"
         (List.filterMap identity
             [ Just (Conf.stringLine "name" m.name)
-            , Just (Conf.stringLine "protocol_type" m.protocolType)
-            , Just (Conf.stringLine "base_url" m.baseUrl)
-            , Just (Conf.stringLine "api_key" m.apiKey)
-            , Just (Conf.stringLine "model_name" m.modelName)
-            , intLine "context_limit" m.contextLimit
-            , intLine "max_tokens" m.maxTokens
+            , Just (Conf.stringLine "protocol-type" m.protocolType)
+            , Just (Conf.stringLine "base-url" m.baseUrl)
+            , Just (Conf.stringLine "api-key" m.apiKey)
+            , Just (Conf.stringLine "model-id" m.modelId)
+            , intLine "context-limit" m.contextLimit
+            , intLine "max-tokens" m.maxTokens
             ]
             ++ List.filterMap (\( key, text ) -> Conf.rawLine key text)
-                [ ( "reasoning_0", m.reasoning0 )
-                , ( "reasoning_1", m.reasoning1 )
-                , ( "reasoning_2", m.reasoning2 )
+                [ ( "reasoning-0", m.reasoning0 )
+                , ( "reasoning-1", m.reasoning1 )
+                , ( "reasoning-2", m.reasoning2 )
                 ]
             ++ (if String.isEmpty m.reasoningField then
                     []
 
                 else
-                    [ Conf.stringLine "reasoning_field" m.reasoningField ]
+                    [ Conf.stringLine "reasoning-field" m.reasoningField ]
                )
             ++ (if m.serialToolCalls then
-                    [ "serial_tool_calls: true" ]
+                    [ "serial-tool-calls: true" ]
 
                 else
                     []
                )
-            -- `input_modalities` is written only when DECLARED, and `[]` is a
+            -- `input-modalities` is written only when DECLARED, and `[]` is a
             -- declaration: AlayaCore reads a missing line as "not declared, the
             -- protocol decides" and `[]` as "no media". Writing one for the
             -- other silently widens a text-only model, which is why this goes
             -- through `rawLine`'s array branch rather than `omitempty`.
             ++ List.filterMap (\( key, text ) -> Conf.rawLine key text)
-                [ ( "input_modalities", m.inputModalities ) ]
+                [ ( "input-modalities", m.inputModalities ) ]
             -- Keys this build does not model are carried verbatim in `extras`;
             -- a key NEITHER side knows cannot be preserved, because AlayaCore
             -- drops it when it parses the file.

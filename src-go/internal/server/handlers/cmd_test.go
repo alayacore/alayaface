@@ -10,7 +10,7 @@ import (
 	"alayaface/src-go/internal/core"
 )
 
-// writeFakeAlayacore emits a configurable `message_version` followed
+// writeFakeAlayacore emits a configurable `message-version` followed
 // by enough SM frames to look like a running core. The probe in
 // CheckAlayacore reads the FIRST frame and then kills the process.
 // Python with an absolute shebang (not /usr/bin/env python3) so the
@@ -18,8 +18,8 @@ import (
 // that doesn't contain python3 (env would refuse to resolve it).
 func writeFakeAlayacore(t *testing.T, dir string, messageVersion int) string {
 	t.Helper()
-	payload := `{"type":"version","data":{"message_version":` +
-		itoa(messageVersion) + `,"core_version":"fake"}}`
+	payload := `{"type":"version","data":{"message-version":` +
+		itoa(messageVersion) + `,"core-version":"fake"}}`
 	script := `#!/usr/bin/python3
 import sys, time
 payload = ` + jsonString(payload) + `.encode()

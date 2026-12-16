@@ -71,27 +71,56 @@ not). `scripts/check-backend-parity.sh` asserts the command names match
 spawn arguments (`--tool-confirm`, `--builtin-tools`, `--system`, work dir)
 and the config files (`model.conf`, `mcp.conf`, `settings.conf`, `global.conf`).
 
-**The protocol is a second thing AlayaCore owns, and this repo duplicates five
-facts about it**: the `message_version` pin (both backends), the frame tag
+**The protocol is a second thing AlayaCore owns, and this repo duplicates six
+facts about it**: the `message-version` pin (both backends), the frame tag
 alphabet (both `wire` modules), the session states AlayaCore broadcasts (read by
 `reader.rs`/`reader.go`, not by the client — see below), the command names we
-send, and the input modality vocabulary — the content kinds a user message may
-carry, which is the same closed set `model.conf`'s `input_modalities` is
-validated against. `make check-protocol`
+send, the input modality vocabulary — the content kinds a user message may
+carry, which is the same closed set `model.conf`'s `input-modalities` is
+validated against — and the protocol-type vocabulary, the values
+`protocol-type` takes and `validateModel` checks them against. `make check-protocol`
 (`scripts/check-alayacore-protocol.sh`) is the guard: against the core when it
 is checked out next door, refreshing `testdata/alayacore-{message-version,wire-tags,
-session-states,commands,input-modalities}.txt`; against those fixtures in CI,
+session-states,commands,input-modalities,protocol-types}.txt`; against those fixtures in CI,
 where the core does not exist. It exists because v12 (`CE`, the `closed` state, the `quit` command,
 prompts-held-before-ready) landed with the pin at 11 and nothing noticed — the
 only symptom was a home-screen banner telling users to *downgrade* their core,
 while sessions kept running against a format the adapter claimed not to know.
-The check is mutation-verified on all five axes; an extractor that finds nothing
-fails as "fix the extractor, do not delete the check". That fifth axis is the
-one the config-side schema check structurally cannot cover: it diffs key NAMES,
-so `modalityVocabulary` could drift from `planeKinds[PlaneUser]` while every
-other check stayed green — and both directions of that drift are bugs (the
-client refusing a legal declaration at Save, or writing one the core skips the
-whole entry over).
+The check is mutation-verified on all six axes; an extractor that finds nothing
+fails as "fix the extractor, do not delete the check". Axes five and six are the
+ones the config-side schema check structurally cannot cover: it diffs key NAMES,
+so `modalityVocabulary` could drift from `planeKinds[PlaneUser]`, or
+`protocolVocabulary` from `ProtocolTypes`, while every other check stayed green
+— and both directions of that drift are bugs (the client refusing a legal
+declaration at Save, or writing one the core skips the whole entry over). The
+sixth is compared IN ORDER, because the editor lists the choices in the order
+the list is written.
+
+One fact underneath all six, learned from v22: **a name AlayaCore invents is
+lower-case kebab-case** — a config key, a payload field, an SM type, a command
+name, a status, an error code — while a name it did not invent keeps the
+spelling its owner gave it (a provider's `max_tokens`, `tool_call_id`,
+`reasoning_content`; an MCP/JSON-RPC name). v21→v22 moved every one of ours in
+a single generation with no compatibility layer. Every extractor in
+`check-alayacore-protocol.sh` and `check-model-schema.sh` therefore reads those
+names through one `$NAME_RE`/`$KEY_RE` pattern rather than `[a-z_]+`: a pattern
+written for underscores stops matching the moment the core hyphenates, and then
+reports AGREEMENT while comparing nothing — the silent pass this whole family of
+checks exists to avoid. When AlayaCore renames again, the patterns are the only
+thing to look at.
+
+**The payload field names are the one duplicated fact no cross-repo check
+covers**, and they are the majority of a v22-sized rename (`call-id`, `is-error`,
+`command-id`, `in-progress`, `current-step`, `max-steps`, `context-tokens`,
+`step-tps`, `ttft-ms`, `active-id`, `active-name`, `message-version`,
+`core-version`). A seventh axis would have to reconcile per-struct key sets
+across Go tags, Rust `#[serde(rename)]` and Rust's implicit snake_case, which is
+more extractor than the fact is worth. What does hold them: each backend's wire
+module has a test that DECODES a literal written in the core's spelling and
+ENCODES one that must contain it — `wire_test.go::TestPayloadKeysAreTheWireSpelling`
+and `wire.rs::payload_keys_are_the_wire_spelling`. A marshal-then-unmarshal round
+trip cannot do this job: a struct tagged `call_id` round-trips perfectly. Both
+were mutation-checked by reverting one tag.
 
 Two consequences of that split are worth knowing before you touch a reader. A
 session's END has one producer: the `core-status connected:false` emitted by the
@@ -117,7 +146,7 @@ honest; a unit test on the message string would pass whether or not anyone sees
 it.
 
 Because the bundled core always matches the pin, `resume_session` also REFUSES a
-session file whose recorded `message_version` differs — BEFORE spawning, so the
+session file whose recorded `message-version` differs — BEFORE spawning, so the
 user reads the reason on the row they clicked instead of watching a window open,
 die, and then answer every retry with "Session is already active" (the entry was
 registered). Unknown is NOT incompatible: a file with no frontmatter (what
@@ -127,13 +156,13 @@ backend (`session_file_rejection` / `core.SessionFileRejection`) so the DECISION
 is what a test covers.
 
 **`model.conf`: the schema lives in ONE module.** `src-elm/src/Session/ModelConfig.elm`
-owns the field list, the `model_list` decoder, the `model.conf` writer and the
+owns the field list, the `model-list` decoder, the `model.conf` writer and the
 editor form (`Overlay.ModelEditor` renders `ModelConfig.fields` and names no
 field itself). This is not tidiness — AlayaFace writes the WHOLE file and
 AlayaCore reads it back, so any field AlayaFace does not carry is silently
 DELETED from the user's file on the next save. The symptom is two hops away
 ("the REASONING window never appears", "tool calls overlapped again") and
-nothing logs it; `reasoning_field`, `serial_tool_calls` and `reasoning_0/1/2`
+nothing logs it; `reasoning-field`, `serial-tool-calls` and `reasoning-0/1/2`
 were each lost this way. When AlayaCore adds a model field: run
 `make check-schema` (it diffs `protocol.ModelInfo` against this repo and
 refreshes `testdata/alayacore-model-fields.txt`), add the field to
@@ -142,7 +171,7 @@ refreshes `testdata/alayacore-model-fields.txt`), add the field to
 know survive via `ModelInfo.extras`, so an unupdated AlayaFace degrades to
 "cannot edit" instead of "deletes it".
 
-**`input_modalities` is the one key whose emptiness is a VALUE, so it is the
+**`input-modalities` is the one key whose emptiness is a VALUE, so it is the
 one that must never be encoded with `omitempty` logic.** Three shapes, and two
 of them look like "nothing": no line at all is AlayaCore's nil — "not
 declared, the protocol decides"; `[]` is a declaration that reads as "no
@@ -163,8 +192,8 @@ escapes AlayaCore's parser knows). The backends only write the bytes — atomica
 and 0600, because `model.conf` can hold the only copy of an API key — and then
 apply them. **Since AlayaCore v19 there is no wire-side write path**:
 `:model_sync` is gone, the preset editor validates a candidate in a throwaway
-config dir before committing it (`model_load` there), and the session editor
-commits the file then waits for the live `model_load` CO, restoring the previous
+config dir before committing it (`model-load` there), and the session editor
+commits the file then waits for the live `model-load` CO, restoring the previous
 text if the core refuses.
 
 **A second axis of the same check, because there is a second way to lose a
@@ -284,7 +313,7 @@ cd src-tauri && cargo test          # (and cargo clippy --lib: no errors)
 ./scripts/check-backend-parity.sh
 make check-invariants               # windowPositions read path + JS-bridge freeze
 make check-schema                   # model.conf fields vs AlayaCore
-make check-protocol                 # message_version, tags, session states, commands, modalities
+make check-protocol                 # message-version, tags, states, commands, modalities, protocol types
 make check-css                      # stylesheets the browser can actually parse
 make e2e                            # every script in e2e/scripts.txt
 ```

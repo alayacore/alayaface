@@ -38,7 +38,7 @@ mcpFrame status data =
 
 authRequired : String -> String -> FrameEvent
 authRequired server url =
-    mcpFrame "auth_required"
+    mcpFrame "auth-required"
         [ ( "server", E.string server )
         , ( "url", E.string url )
         ]
@@ -61,7 +61,7 @@ failed server =
 
 running : String -> FrameEvent
 running server =
-    mcpFrame "auth_running" [ ( "server", E.string server ) ]
+    mcpFrame "auth-running" [ ( "server", E.string server ) ]
 
 
 authServers : SessionState -> List String
@@ -72,7 +72,7 @@ authServers s =
 tests : Test
 tests =
     describe "Session.Handlers MCP init (multiple servers)"
-        [ describe "auth_required"
+        [ describe "auth-required"
             [ test "keeps both servers when two need auth (no overwrite)" <|
                 \_ ->
                     let

@@ -46,12 +46,12 @@ tests =
                         |> Expect.equal []
             ]
         , describe "editFileDecoder"
-            [ test "decodes path, old_string and new_string" <|
+            [ test "decodes path, old-string and new-string" <|
                 \_ ->
                     E.object
                         [ ( "path", E.string "src/Main.elm" )
-                        , ( "old_string", E.string "old text" )
-                        , ( "new_string", E.string "new text" )
+                        , ( "old-string", E.string "old text" )
+                        , ( "new-string", E.string "new text" )
                         ]
                         |> D.decodeValue TV.editFileDecoder
                         |> Result.map .oldString

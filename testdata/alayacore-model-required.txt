@@ -3,6 +3,6 @@
 # modelConfig struct tags. An entry missing one of these is SKIPPED
 # by syncFromContent and then deleted from model.conf by
 # writeConfigFile, so a client that lets it through destroys it.
-base_url
-model_name
-protocol_type
+base-url
+model-id
+protocol-type

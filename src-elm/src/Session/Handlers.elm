@@ -338,11 +338,11 @@ handleSystemMsg s env =
     case env.msgType of
         "task" -> handleSystemTask s env.data
         "error" -> handleSystemError s env.data
-        "notify" -> handleSystemNotify s env.data
-        "model_list" -> handleSystemModelList s env.data
+        "notice" -> handleSystemNotify s env.data
+        "model-list" -> handleSystemModelList s env.data
         "model" -> handleSystemModel s env.data
-        "reasoning_level" -> handleSystemReasoning s env.data
-        "tool_confirm" -> handleSystemToolConfirm s env.data
+        "reasoning-level" -> handleSystemReasoning s env.data
+        "tool-confirm-request" -> handleSystemToolConfirm s env.data
         "mcp" -> handleSystemMcp s env.data
         "session" -> handleSystemSession s env.data
         _ -> s
@@ -381,16 +381,16 @@ handleSystemTask : SessionState -> D.Value -> SessionState
 handleSystemTask s data =
     let
         inProgress =
-            D.decodeValue (D.field "in_progress" D.bool) data
+            D.decodeValue (D.field "in-progress" D.bool) data
                 |> Result.toMaybe
                 |> Maybe.withDefault False
 
         step =
-            D.decodeValue (D.field "current_step" D.int) data
+            D.decodeValue (D.field "current-step" D.int) data
                 |> Result.toMaybe
 
         maxSteps =
-            D.decodeValue (D.field "max_steps" D.int) data
+            D.decodeValue (D.field "max-steps" D.int) data
                 |> Result.toMaybe
 
         -- The canonical wire field is `context_tokens` (adapter-guide; it
@@ -398,7 +398,7 @@ handleSystemTask s data =
         -- older cores emitted, so keep it as a fallback rather than
         -- dropping the reading entirely.
         contextTokensField =
-            D.decodeValue (D.field "context_tokens" D.int) data
+            D.decodeValue (D.field "context-tokens" D.int) data
                 |> Result.toMaybe
 
         legacyContext =
@@ -419,12 +419,12 @@ handleSystemTask s data =
         -- session-bar as "12.5 tok/s · ttft 1.2s" (mirrors the
         -- terminal adapter's status bar).
         stepTps =
-            D.decodeValue (D.field "step_tps" D.float) data
+            D.decodeValue (D.field "step-tps" D.float) data
                 |> Result.toMaybe
                 |> Maybe.withDefault 0
 
         ttftMs =
-            D.decodeValue (D.field "ttft_ms" D.int) data
+            D.decodeValue (D.field "ttft-ms" D.int) data
                 |> Result.toMaybe
                 |> Maybe.withDefault 0
 
@@ -514,13 +514,13 @@ handleSystemModel : SessionState -> D.Value -> SessionState
 handleSystemModel s data =
     let
         idResult =
-            D.decodeValue (D.field "active_id" D.int) data
+            D.decodeValue (D.field "active-id" D.int) data
 
         nameResult =
-            D.decodeValue (D.field "active_name" D.string) data
+            D.decodeValue (D.field "active-name" D.string) data
 
         contextResult =
-            D.decodeValue (D.field "context_limit" D.int) data
+            D.decodeValue (D.field "context-limit" D.int) data
     in
     case ( idResult, nameResult ) of
         ( Ok mid, Ok mname ) ->
@@ -534,7 +534,7 @@ handleSystemModel s data =
             s
 
 
-{-| SM {"type":"reasoning_level",...} — the core's boot frame reporting the
+{-| SM {"type":"reasoning-level",...} — the core's boot frame reporting the
 active reasoning level (0|1|2). Field name is not contractual across
 cores, so accept the common spellings and ignore anything else (the
 level stays at its default / last user selection).
@@ -547,7 +547,7 @@ handleSystemReasoning s data =
                 (D.oneOf
                     [ D.field "level" D.int
                     , D.field "active_level" D.int
-                    , D.field "reasoning_level" D.int
+                    , D.field "reasoning-level" D.int
                     ]
                 )
                 data
@@ -566,7 +566,7 @@ handleSystemReasoning s data =
 
 handleSystemToolConfirm : SessionState -> D.Value -> SessionState
 handleSystemToolConfirm s data =
-    case D.decodeValue (D.field "call_id" D.string) data of
+    case D.decodeValue (D.field "call-id" D.string) data of
         Ok id ->
             let
                 tc =
@@ -644,7 +644,7 @@ handleSystemMcp s data =
                         s.mcpAuthRunning
             }
 
-        Just "auth_required" ->
+        Just "auth-required" ->
             -- One entry per server: replace any existing entry for this
             -- server (refreshes the URL) so repeated requests don't stack.
             let
@@ -664,11 +664,11 @@ handleSystemMcp s data =
 
                     else
                         s.mcpAuthRunning
-                , mcpStatus = Just "auth_required"
+                , mcpStatus = Just "auth-required"
             }
 
-        Just "auth_running" ->
-            { s | mcpStatus = Just "auth_running" }
+        Just "auth-running" ->
+            { s | mcpStatus = Just "auth-running" }
 
         Just "done" ->
             { s
@@ -698,7 +698,7 @@ handleCommandResultFrame : SessionState -> D.Value -> SessionState
 handleCommandResultFrame s json =
     let
         isError =
-            D.decodeValue (D.field "is_error" D.bool) json
+            D.decodeValue (D.field "is-error" D.bool) json
                 |> Result.toMaybe
                 |> Maybe.withDefault False
 
@@ -758,7 +758,7 @@ renderCommandResult name result =
             Just ("Session saved to " ++ str "path")
 
         "fork" ->
-            Just ("Session forked to " ++ str "path" ++ " (up to content ID " ++ String.fromInt (int "history_id") ++ ")")
+            Just ("Session forked to " ++ str "path" ++ " (up to content ID " ++ String.fromInt (int "history-id") ++ ")")
 
         "mcp_authorize" ->
             Just ("MCP auth code received for \"" ++ str "server" ++ "\".")
@@ -849,7 +849,7 @@ handleToolCallFrame : SessionState -> D.Value -> Maybe String -> SessionState
 handleToolCallFrame s json historyId =
     let
         toolId =
-            D.decodeValue (D.field "call_id" D.string) json |> Result.toMaybe |> Maybe.withDefault ""
+            D.decodeValue (D.field "call-id" D.string) json |> Result.toMaybe |> Maybe.withDefault ""
 
         toolName =
             D.decodeValue (D.field "name" D.string) json |> Result.toMaybe
@@ -951,10 +951,10 @@ handleToolResultFrame : SessionState -> D.Value -> Maybe String -> SessionState
 handleToolResultFrame s json historyId =
     let
         toolId =
-            D.decodeValue (D.field "call_id" D.string) json |> Result.toMaybe |> Maybe.withDefault ""
+            D.decodeValue (D.field "call-id" D.string) json |> Result.toMaybe |> Maybe.withDefault ""
 
         isError =
-            D.decodeValue (D.field "is_error" D.bool) json |> Result.toMaybe |> Maybe.withDefault False
+            D.decodeValue (D.field "is-error" D.bool) json |> Result.toMaybe |> Maybe.withDefault False
 
         output =
             D.decodeValue (D.field "output" D.value) json |> Result.toMaybe
@@ -1078,7 +1078,7 @@ handleToolDeltaFrame : SessionState -> D.Value -> SessionState
 handleToolDeltaFrame s json =
     let
         toolId =
-            D.decodeValue (D.field "call_id" D.string) json |> Result.toMaybe |> Maybe.withDefault ""
+            D.decodeValue (D.field "call-id" D.string) json |> Result.toMaybe |> Maybe.withDefault ""
 
         delta =
             D.decodeValue (D.field "delta" D.string) json |> Result.toMaybe |> Maybe.withDefault ""
@@ -1128,7 +1128,7 @@ handleToolPreviewFrame : SessionState -> D.Value -> SessionState
 handleToolPreviewFrame s json =
     let
         toolId =
-            D.decodeValue (D.field "call_id" D.string) json |> Result.toMaybe |> Maybe.withDefault ""
+            D.decodeValue (D.field "call-id" D.string) json |> Result.toMaybe |> Maybe.withDefault ""
 
         text =
             D.decodeValue (D.field "text" D.string) json |> Result.toMaybe |> Maybe.withDefault ""

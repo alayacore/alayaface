@@ -156,10 +156,10 @@ fn dispatch_frame(
     let preview: String = raw_value.chars().take(200).collect();
     log::info!("[wire] << {} {} {}b {}", sid, tag, raw_value.len(), preview);
 
-    // Cache model_list from SM frames (always, before any other processing)
+    // Cache model-list from SM frames (always, before any other processing)
     if tag == "SM" {
         if let Ok(env) = serde_json::from_str::<wire::SystemMsgEnvelope>(raw_value) {
-            if env.msg_type == "model_list" {
+            if env.msg_type == "model-list" {
                 if let Some(arr) = env.data.get("models").and_then(|v| v.as_array()) {
                     model_cache.set(arr.clone());
                 }
@@ -187,7 +187,7 @@ fn dispatch_frame(
         }
         // ─── JSON frames (Af, AF, UF, Uf) ────────────────────────
         // All share the same wire format: a JSON object (history id in
-        // the top-level "id" when present, tool id in "call_id"). The
+        // the top-level "id" when present, tool id in "call-id"). The
         // parsed JSON is forwarded so the frontend can decode it by tag.
         wire::TAG_ASSISTANT_F_DELTA
         | wire::TAG_ASSISTANT_F
@@ -344,15 +344,15 @@ fn handle_cmd_output_frame(
     let mut json_val = serde_json::from_str::<serde_json::Value>(raw_value)
         .unwrap_or(serde_json::Value::Null);
     if let Some(obj) = json_val.as_object_mut() {
-        let command_id = obj.get("command_id").and_then(|v| v.as_str()).unwrap_or("");
+        let command_id = obj.get("command-id").and_then(|v| v.as_str()).unwrap_or("");
         if let Some(name) = pending_commands.blocking_remove(command_id) {
             obj.insert("name".to_string(), serde_json::Value::String(name));
         }
     }
     // Wake a command handler that is waiting for this answer (the model write
-    // RPC waits for `model_load`'s CO). Resolved with the PARSED value, so the
-    // caller reads `is_error`/`result` without re-parsing the frame.
-    if let Some(id) = json_val.get("command_id").and_then(|v| v.as_str()) {
+    // RPC waits for `model-load`'s CO). Resolved with the PARSED value, so the
+    // caller reads `is-error`/`result` without re-parsing the frame.
+    if let Some(id) = json_val.get("command-id").and_then(|v| v.as_str()) {
         pending_commands.blocking_resolve(id, json_val.clone());
     }
     emit_frame(app, sid, "CO", raw_value, Some(json_val), Some(raw_value.to_string()), None, None);

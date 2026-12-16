@@ -50,12 +50,12 @@ func startMcpAuth(h *Handler, args struct {
 		if res.Code != nil {
 			input := fmt.Sprintf("%s %s %s", args.ServerName, *res.Code, res.RedirectURI)
 			log.Printf("[mcp_auth] Sending mcp_authorize: %s", input)
-			if _, err := s.SendCmd("mcp_authorize", input); err != nil {
+			if _, err := s.SendCmd("mcp-authorize", input); err != nil {
 				log.Printf("[mcp_auth] mcp_authorize failed: %v", err)
 			}
 		} else {
 			log.Printf("[mcp_auth] Auth failed/cancelled — sending mcp_decline %s", args.ServerName)
-			if _, err := s.SendCmd("mcp_decline", args.ServerName); err != nil {
+			if _, err := s.SendCmd("mcp-decline", args.ServerName); err != nil {
 				log.Printf("[mcp_auth] mcp_decline failed: %v", err)
 			}
 		}

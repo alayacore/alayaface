@@ -39,7 +39,7 @@ type ProbeCmd struct {
 
 // ProbeResult is what a probe collected.
 type ProbeResult struct {
-	// Models is the first SM model_list payload, if seen.
+	// Models is the first SM model-list payload, if seen.
 	Models []json.RawMessage
 	// CmdOutput is the full CO frame JSON matching the probe's command ID.
 	CmdOutput json.RawMessage
@@ -48,9 +48,9 @@ type ProbeResult struct {
 }
 
 // RunTempProbe spawns a temporary alayacore and optionally sends one CI
-// command, then reads frames until the SM model_list (and/or the
+// command, then reads frames until the SM model-list (and/or the
 // matching CO) arrives or a 5s timeout elapses. modelCache, when given,
-// is refreshed from any SM model_list seen (mirrors live sessions).
+// is refreshed from any SM model-list seen (mirrors live sessions).
 func RunTempProbe(bin, configPath string, cmd *ProbeCmd, modelCache *session.ModelCache) (*ProbeResult, error) {
 	args := []string{"--rawio"}
 	if configPath != "" {
@@ -122,7 +122,7 @@ func RunTempProbe(bin, configPath string, cmd *ProbeCmd, modelCache *session.Mod
 		switch frame.Tag {
 		case "SM":
 			var env wire.SystemMsgEnvelope
-			if err := json.Unmarshal([]byte(frame.Value), &env); err == nil && env.Type == "model_list" {
+			if err := json.Unmarshal([]byte(frame.Value), &env); err == nil && env.Type == "model-list" {
 				var data struct {
 					Models []json.RawMessage `json:"models"`
 				}
@@ -144,7 +144,7 @@ func RunTempProbe(bin, configPath string, cmd *ProbeCmd, modelCache *session.Mod
 			if err := json.Unmarshal([]byte(frame.Value), &v); err == nil {
 				isOurs := true
 				if cmd != nil {
-					isOurs = v["command_id"] == cmd.CommandID
+					isOurs = v["command-id"] == cmd.CommandID
 				}
 				if isOurs {
 					result.CmdOutput = json.RawMessage(frame.Value)

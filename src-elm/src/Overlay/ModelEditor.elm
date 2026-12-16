@@ -5,11 +5,11 @@ module Overlay.ModelEditor exposing (view)
 Nothing here names a model.conf field: the controls come from
 `Session.ModelConfig.fields`, which is also what decodes and encodes them.
 A field can therefore not be displayed while being dropped on save, or be
-saved while being invisible — the pairing that let `reasoning_field`,
-`serial_tool_calls` and `reasoning_0/1/2` vanish from a user's model.conf.
+saved while being invisible — the pairing that let `reasoning-field`,
+`serial-tool-calls` and `reasoning-0/1/2` vanish from a user's model.conf.
 `ModelConfigTest` pins the two ends together.
 
-Drafts whose values the codec cannot express (unparsable `reasoning_N`
+Drafts whose values the codec cannot express (unparsable `reasoning-N`
 JSON, a non-numeric token limit) show a reason against the field and
 disable Save; `App.SelectorKit.editSave` refuses on the same list.
 -}
@@ -85,8 +85,8 @@ viewField problemOf config field =
         onInput =
             Ev.onInput (config.onField field.key)
 
-        -- The two JSON-shaped controls: `reasoning_N`'s provider blocks and
-        -- `input_modalities`' array. Both are edited as raw text because that
+        -- The two JSON-shaped controls: `reasoning-N`'s provider blocks and
+        -- `input-modalities`' array. Both are edited as raw text because that
         -- is what model.conf holds, and the textarea is what keeps a long
         -- value readable while it is being fixed.
         jsonArea =

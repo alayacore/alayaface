@@ -2677,8 +2677,8 @@ viewMcpInitOverlay sid session =
         showOverlay =
             case session.mcpStatus of
                 Just "connecting" -> not (List.isEmpty session.mcpServers)
-                Just "auth_required" -> True
-                Just "auth_running" -> True
+                Just "auth-required" -> True
+                Just "auth-running" -> True
                 Just "failed" -> True
                 _ -> False
     in

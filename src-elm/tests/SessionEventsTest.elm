@@ -157,7 +157,7 @@ coFrame name isError =
             (E.object
                 [ ( "type", E.string "command_output" )
                 , ( "name", E.string name )
-                , ( "is_error", E.bool isError )
+                , ( "is-error", E.bool isError )
                 ]
             )
         )

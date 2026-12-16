@@ -390,7 +390,7 @@ type alias ModelInfo =
     , protocolType : String
     , baseUrl : String
     , apiKey : String
-    , modelName : String
+    , modelId : String
     , contextLimit : Int
     , maxTokens : Int
     , reasoningField : String
@@ -419,7 +419,7 @@ type alias ModelDraft =
     , protocolType : String
     , baseUrl : String
     , apiKey : String
-    , modelName : String
+    , modelId : String
     , contextLimit : String
     , maxTokens : String
     , reasoningField : String

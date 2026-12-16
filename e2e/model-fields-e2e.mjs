@@ -3,18 +3,18 @@
 //
 // Why this exists as its own suite: the model editor writes the whole file and
 // AlayaCore reads it back, so a field the client does not carry is a field
-// deleted from the user's config file. Losing `reasoning_field` reads as "the
-// REASONING window never appears" and losing `serial_tool_calls: true` as
+// deleted from the user's config file. Losing `reasoning-field` reads as "the
+// REASONING window never appears" and losing `serial-tool-calls: true` as
 // "tool calls overlapped again" — with no error anywhere. Three things are
 // asserted here, in order:
 //
 //   1. the editor presents a control for every field, prefilled from what
-//      fakecore's model_list sent (incl. an unset block and an absent key);
+//      fakecore's model-list sent (incl. an unset block and an absent key);
 //   2. a value the codec cannot encode (unparsable provider JSON) blocks
 //      Save instead of being dropped on save;
 //   3. after Save, the model.conf AlayaFace wrote still carries every field
 //      of BOTH entries — the one that was edited and the one that was not —
-//      including `input_modalities`, whose EMPTY declaration (`[]`, on the
+//      including `input-modalities`, whose EMPTY declaration (`[]`, on the
 //      untouched entry) must stay a line and not decay into "not declared".
 //
 // Since AlayaCore v19 there is no model_sync payload to inspect: the preset's
@@ -112,7 +112,7 @@ async function editModel(id) {
     if (!row) throw new Error("no model row " + rowId);
     [...row.querySelectorAll("button")].find((b) => b.textContent.trim() === "Edit").click();
   }, id);
-  await waitFor(() => page.evaluate(() => !!document.querySelector("#model-editor-serial_tool_calls-default")), 15000, "model editor form");
+  await waitFor(() => page.evaluate(() => !!document.querySelector("#model-editor-serial-tool-calls-default")), 15000, "model editor form");
 }
 
 // Save is disabled iff a field reports a problem.
@@ -213,21 +213,21 @@ async function main() {
   await waitFor(() => page.evaluate(() => !!document.querySelector("#model-selector-item-default-2")), 15000, "model row 2");
   await editModel(2);
 
-  // ── 1. every field has a control, carrying what model_list sent ──
+  // ── 1. every field has a control, carrying what model-list sent ──
   const expected = {
     name: "fake-model-2",
-    protocol_type: "openai",
-    base_url: "http://localhost:11434/v1",
-    api_key: "fake",
-    model_name: "model-2",
-    context_limit: "16384",
-    max_tokens: "4096",
-    reasoning_field: "reasoning",
-    reasoning_0: "",
-    reasoning_1: '{"thinking":{"type":"enabled"}}',
-    reasoning_2: '{"thinking":{"type":"enabled"},"effort":"max"}',
-    serial_tool_calls: "true",
-    input_modalities: '["text"]',
+    "protocol-type": "openai-chat-completions",
+    "base-url": "http://localhost:11434/v1",
+    "api-key": "fake",
+    "model-id": "model-2",
+    "context-limit": "16384",
+    "max-tokens": "4096",
+    "reasoning-field": "reasoning",
+    "reasoning-0": "",
+    "reasoning-1": '{"thinking":{"type":"enabled"}}',
+    "reasoning-2": '{"thinking":{"type":"enabled"},"effort":"max"}',
+    "serial-tool-calls": "true",
+    "input-modalities": '["text"]',
   };
   for (const [key, want] of Object.entries(expected)) {
     const got = await waitFor(() => valueOf(key).then((v) => (v === want ? v : null)), 8000, "field " + key + " = " + JSON.stringify(want))
@@ -258,50 +258,50 @@ async function main() {
   if (!layout || !layout.scrollable || !layout.actionsVisible) throw new Error("model editor page clipped: " + JSON.stringify(layout));
 
   // ── 2. an unparsable provider block blocks Save, it does not vanish ──
-  await setField("reasoning_1", '{"thinking":');
-  if (!(await saveDisabled())) throw new Error("Save enabled with unparsable reasoning_1 JSON");
+  await setField("reasoning-1", '{"thinking":');
+  if (!(await saveDisabled())) throw new Error("Save enabled with unparsable reasoning-1 JSON");
   const errs = await errorLines();
   console.log("field errors:", JSON.stringify(errs));
-  if (!errs.some((e) => e.includes("reasoning_1") || e.includes("Reasoning"))) throw new Error("no reasoning_1 problem reported");
-  await setField("reasoning_1", '{"thinking":{"type":"disabled"}}');
-  if (await saveDisabled()) throw new Error("Save still disabled after fixing reasoning_1");
+  if (!errs.some((e) => e.includes("reasoning-1") || e.includes("Reasoning"))) throw new Error("no reasoning-1 problem reported");
+  await setField("reasoning-1", '{"thinking":{"type":"disabled"}}');
+  if (await saveDisabled()) throw new Error("Save still disabled after fixing reasoning-1");
 
   // ── 2a. a modality AlayaCore would reject blocks Save ──
   // `vision` is the usual miss for `image`, and an unknown value is one the
   // core SKIPS the whole entry over — the model would be gone from model.conf
   // with the reason only in the CONFIG_MODEL_INVALID reply, after the fact.
-  await setField("input_modalities", '["text","vision"]');
-  if (!(await saveDisabled())) throw new Error("Save enabled with an unknown input_modalities value");
+  await setField("input-modalities", '["text","vision"]');
+  if (!(await saveDisabled())) throw new Error("Save enabled with an unknown input-modalities value");
   const modalityErrs = await errorLines();
   console.log("modality errors:", JSON.stringify(modalityErrs));
   if (!modalityErrs.some((e) => e.includes("vision") && e.includes("image"))) {
-    throw new Error("the input_modalities refusal does not name the bad value and the vocabulary: " + JSON.stringify(modalityErrs));
+    throw new Error("the input-modalities refusal does not name the bad value and the vocabulary: " + JSON.stringify(modalityErrs));
   }
-  await setField("input_modalities", '["text"]');
-  if (await saveDisabled()) throw new Error("Save still disabled after fixing input_modalities");
+  await setField("input-modalities", '["text"]');
+  if (await saveDisabled()) throw new Error("Save still disabled after fixing input-modalities");
 
   // ── 2b. a required field blocks Save, because saving it deletes the model ──
   // AlayaCore's syncFromContent skips entries failing validateModel and then
-  // writeConfigFile persists the SURVIVORS: an entry with no base_url is gone
-  // from model.conf before the CONFIG_MODEL_INVALID reply arrives to say so. So the
+  // writeConfigFile persists the SURVIVORS: an entry with no base-url is gone
+  // from model.conf before the config-model-invalid reply arrives to say so. So the
   // refusal has to happen here, at Save, and the message has to say why —
   // "required" alone does not explain a blocked button.
-  await setField("base_url", "");
-  if (!(await saveDisabled())) throw new Error("Save enabled with an empty base_url (the entry would be deleted on sync)");
+  await setField("base-url", "");
+  if (!(await saveDisabled())) throw new Error("Save enabled with an empty base-url (the entry would be deleted on sync)");
   const reqErrs = await errorLines();
   console.log("required-field errors:", JSON.stringify(reqErrs));
   if (!reqErrs.some((e) => e.includes("Base URL") && e.includes("model.conf"))) {
-    throw new Error("the base_url refusal does not name the field and its consequence: " + JSON.stringify(reqErrs));
+    throw new Error("the base-url refusal does not name the field and its consequence: " + JSON.stringify(reqErrs));
   }
 
   // Whitespace counts as empty because the ENCODER trims it: " " reaches
   // AlayaCore as "", so a client that only refused the literal "" would leave
   // this exact hole open.
-  await setField("base_url", "   ");
-  if (!(await saveDisabled())) throw new Error("Save enabled with a whitespace-only base_url");
+  await setField("base-url", "   ");
+  if (!(await saveDisabled())) throw new Error("Save enabled with a whitespace-only base-url");
 
-  await setField("base_url", "http://localhost:11434/v1");
-  if (await saveDisabled()) throw new Error("Save still disabled after restoring base_url");
+  await setField("base-url", "http://localhost:11434/v1");
+  if (await saveDisabled()) throw new Error("Save still disabled after restoring base-url");
 
   // `name` is NOT required — validateModel does not test it. Refusing it would
   // block a save the core accepts and strand an entry whose base URL the user
@@ -314,9 +314,9 @@ async function main() {
 
   // Edit the visible fields; everything else must survive untouched.
   await setField("name", "renamed-vllm");
-  await setField("reasoning_field", "reasoning_content");
-  await page.select(fieldId("serial_tool_calls"), "false");
-  await waitFor(() => page.evaluate(() => document.querySelector("#model-editor-serial_tool_calls-default").value === "false"), 10000, "serial select to read false");
+  await setField("reasoning-field", "reasoning_content");
+  await page.select(fieldId("serial-tool-calls"), "false");
+  await waitFor(() => page.evaluate(() => document.querySelector("#model-editor-serial-tool-calls-default").value === "false"), 10000, "serial select to read false");
   await clickButton("Save");
   await waitFor(() => page.evaluate(() => !document.querySelector("#model-editor-name-default")), 10000, "editor to return to the list after Save");
 
@@ -349,28 +349,28 @@ async function main() {
   if (!untouched) throw new Error("untouched entry missing from the sync payload");
 
   const check = (cond, msg) => { if (!cond) throw new Error(msg); };
-  check(edited.reasoning_field === "reasoning_content", "edited reasoning_field lost");
-  // AlayaCore's own writer omits a false serial_tool_calls (omitempty), and
+  check(edited["reasoning-field"] === "reasoning_content", "edited reasoning-field lost");
+  // AlayaCore's own writer omits a false serial-tool-calls (omitempty), and
   // absent reads back as false — so the assertion is "not written as true",
   // not "written as false".
-  check(edited.serial_tool_calls === undefined, "serial_tool_calls was not omitted when false");
-  check(edited.reasoning_1 && edited.reasoning_1.thinking.type === "disabled", "fixed reasoning_1 lost");
-  check(edited.reasoning_2 && edited.reasoning_2.effort === "max", "untouched reasoning_2 lost");
-  check(edited.context_limit === 16384 && edited.max_tokens === 4096, "untouched numeric limits lost");
+  check(edited["serial-tool-calls"] === undefined, "serial-tool-calls was not omitted when false");
+  check(edited["reasoning-1"] && edited["reasoning-1"].thinking.type === "disabled", "fixed reasoning-1 lost");
+  check(edited["reasoning-2"] && edited["reasoning-2"].effort === "max", "untouched reasoning-2 lost");
+  check(edited["context-limit"] === 16384 && edited["max-tokens"] === 4096, "untouched numeric limits lost");
   check(
-    Array.isArray(edited.input_modalities) && edited.input_modalities.join() === "text",
-    "the modelled key input_modalities was deleted by the edit: " + JSON.stringify(edited.input_modalities),
+    Array.isArray(edited["input-modalities"]) && edited["input-modalities"].join() === "text",
+    "the modelled key input-modalities was deleted by the edit: " + JSON.stringify(edited["input-modalities"]),
   );
-  check(untouched.serial_tool_calls === undefined, "serial_tool_calls not omitted for the untouched entry");
+  check(untouched["serial-tool-calls"] === undefined, "serial-tool-calls not omitted for the untouched entry");
   // The distinction the field exists for: [] is a DECLARATION. Dropping the
   // line would read back as "not declared", i.e. every medium allowed — a
   // silent widening caused by an edit to a different entry.
   check(
-    Array.isArray(untouched.input_modalities) && untouched.input_modalities.length === 0,
-    "an empty input_modalities declaration was dropped (the model is now declared as accepting media): " +
-      JSON.stringify(untouched.input_modalities),
+    Array.isArray(untouched["input-modalities"]) && untouched["input-modalities"].length === 0,
+    "an empty input-modalities declaration was dropped (the model is now declared as accepting media): " +
+      JSON.stringify(untouched["input-modalities"]),
   );
-  check(untouched.reasoning_field === undefined, "an empty reasoning_field was written for the untouched entry");
+  check(untouched["reasoning-field"] === undefined, "an empty reasoning-field was written for the untouched entry");
   console.log("ALL PASS");
 
   await browser.close();

@@ -98,7 +98,7 @@ One-way push (server → client), message format:
 
 | `list_default_models` | `POST /rpc/list_default_models` | `binaryPath`, `preset` | `{models, active_id}` |
 | `sync_default_models` | `POST /rpc/sync_default_models` | `binaryPath`, `config`, `preset` | CO `result` |
-| `set_default_model` | `POST /rpc/set_default_model` | `preset`, `modelId` | CO `result` (probe `model_set` → persists `active_model` into the preset's runtime.conf) |
+| `set_default_model` | `POST /rpc/set_default_model` | `preset`, `modelId` | CO `result` (probe `model-set` → persists `active-model` into the preset's runtime.conf) |
 | `list_default_mcp` | `POST /rpc/list_default_mcp` | `preset` | `{ "text": <mcp.conf verbatim> }` |
 | `sync_default_mcp` | `POST /rpc/sync_default_mcp` | `config` (whole `mcp.conf` text), `preset` | — |
 | `get_global_settings` | `POST /rpc/get_global_settings` | `preset` | `{tool_confirm, builtin_tools, reasoning_level, system_prompt}` |
@@ -122,12 +122,12 @@ One-way push (server → client), message format:
 | `fill_mcp_auth_url` | `POST /rpc/fill_mcp_auth_url` | `sessionId`, `serverName`, `authUrl` | string filled URL |
 
 > **`model.conf` and `mcp.conf` are opaque to both backends.** They cache
-> `model_list` entries as raw JSON (`[]json.RawMessage` in Go,
+> `model-list` entries as raw JSON (`[]json.RawMessage` in Go,
 > `Vec<serde_json::Value>` in Rust) and never interpret a field. Since AlayaCore
 > v19 the model editor's save carries the whole `model.conf` as TEXT (produced
 > by the client's `ModelConfig.encodeModels`) and the backends only write those
 > bytes — atomically and 0600, because the file can hold the only copy of an API
-> key — then apply them with `model_load`. `mcp.conf` follows the same shape
+> key — then apply them with `model-load`. `mcp.conf` follows the same shape
 > (`App/McpConfig.encode`), read back verbatim for the editor. The `AlayaCore` `model.conf` schema still lives in exactly one
 > place, the client's `src-elm/src/Session/ModelConfig.elm` (see `AGENTS.md`;
 > guarded by `make check-schema`). Adding a model field to AlayaCore therefore
@@ -183,7 +183,7 @@ Rust `Option` fields serialize as `null` (no `skip_serializing_if`); Go must use
 - `CO`: **command-name injection** — look up `pending_commands[commandId]` and inject the
   command name into the JSON `name` field before emitting.
 - `SM`: transform to `{type, data}` before emitting (same as Rust `handle_sm_frame`).
-- Any `SM model_list` updates the model cache first (global, shared across sessions).
+- Any `SM model-list` updates the model cache first (global, shared across sessions).
 - Reader on EOF/error: `connected=false`, kill the child, emit `core-status`, exit loop.
   `core-status.message` quotes the last line of the child's stderr when there is one
   (`disconnectMessage`), because a core that dies at startup — an unloadable
@@ -218,7 +218,7 @@ src-go/
 │   │   ├── session.go         #   SessionHandle / SessionMap / create / close / get
 │   │   └── reader.go          # ← port of reader.rs: stdout goroutine + dispatchFrame
 │   ├── probe/                 # ← port of models.rs TempCore/run_temp_probe
-│   │   └── probe.go           #   throwaway alayacore probes (model_list / model_load)
+│   │   └── probe.go           #   throwaway alayacore probes (model-list / model-load)
 │   ├── mcp/                   # ← port of mcp.rs OAuth part
 │   │   └── oauth.go           #   127.0.0.1:0 callback server + URL fill + open browser + 5min timeout
 │   ├── hub/                   #   WebSocket event bus (new)
@@ -299,7 +299,7 @@ type SessionManager struct { mu sync.Mutex; sessions map[string]*Session }
 
 ### 6.4 model probes (internal/probe)
 Port `run_temp_probe` wholesale: spawn temp process → (optionally) send one CI →
-close stdin → read frames for 5s, collect `SM model_list` (refresh cache) and/or the
+close stdin → read frames for 5s, collect `SM model-list` (refresh cache) and/or the
 matching `CO` → kill process. Note Rust passes `--config-path` only when non-empty
 (same as the real spawn); `list_default_models` must use a temp probe, not the session
 cache (different semantics).
@@ -315,11 +315,11 @@ way AlayaCore's parser does not understand) and the silent loss of `auth-scopes`
 Rust uses a non-blocking `TcpListener 127.0.0.1:0` poll loop; Go uses
 `net.Listen("tcp", "127.0.0.1:0")` + a small http.Server (or a hand-rolled handler).
 Logic aligned: random state → replace `{{redirect_uri}}`/`{{state}}` → open browser →
-validate state/code in callback → send `mcp_authorize`/`mcp_decline` (CI command) →
+validate state/code in callback → send `mcp-authorize`/`mcp-decline` (CI command) →
 return the filled URL. 5-minute timeout fallback via `context.WithTimeout` closing
-the server. (`mcp_authorize` is AlayaCore v20's name; it was `mcp_confirm` before,
-and the core ships no alias — a client still sending the old name gets
-`REQUEST_UNKNOWN_COMMAND`, so the flow looks like it worked and the server is
+the server. (`mcp-authorize` is AlayaCore v22's name; it was `mcp_confirm` at v20 and
+`mcp_authorize` before that, and the core ships no alias — a client still sending
+an old name gets `request-unknown-command`, so the flow looks like it worked and the server is
 never authorized. `TestIntegrationMcpAuthorizeCompletesTheFlow` is the check.)
 
 ### 6.7 Other plain commands

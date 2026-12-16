@@ -22,7 +22,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::Manager;
 
-/// Shared model cache — populated from `model_list` SM messages.
+/// Shared model cache — populated from `model-list` SM messages.
 /// Uses std::sync::Mutex because it's accessed from sync stdout reader
 /// threads. Set wakes waiters (tokio::sync::Notify) so list_models can
 /// wait instead of polling — wait_non_empty re-checks after registering

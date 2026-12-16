@@ -3,16 +3,16 @@ module PlanFramesTest exposing (tests)
 {-| Unit tests for Plan.Frames.taskEvent — the R5 boot-frame gate.
 
 Regression guard: alayacore emits an SM task frame with
-`in_progress:false` at session start (before any prompt). If that boot
+`in-progress:false` at session start (before any prompt). If that boot
 frame were treated as a real task completion, the runner would mark the
 just-bound node Succeeded and closeAndClear would CANCEL its
 just-started session (the "Canceled right after the first prompt" bug,
 reproduced on real cores with DeepSeek and LLaMA.CPP alike; fakecore's
-old boot frame lacked `in_progress` so E2E never caught it).
+old boot frame lacked `in-progress` so E2E never caught it).
 
 Protocol note: task FRAMES no longer carry a failure flag (real
 alayacore has no `task_error` field; adapter-guide §692 reserves SM
-`error`/`notify` for task errors). taskEvent therefore returns just
+`error`/`notice` for task errors). taskEvent therefore returns just
 the session id on completion — failures travel separately as SM
 `error` frames that the Update layer routes as `R.SessionError`.
 -}
@@ -26,14 +26,14 @@ import Plan.Frames
 tests : Test
 tests =
     describe "Plan.Frames.taskEvent (boot-frame gate)"
-        [ test "boot frame (in_progress:false, never started) is ignored" <|
+        [ test "boot frame (in-progress:false, never started) is ignored" <|
             \_ ->
                 let
                     ( started, ev ) =
                         Plan.Frames.taskEvent Set.empty "s1" False
                 in
                 Expect.equal ( Set.empty, Nothing ) ( started, ev )
-        , test "task start (in_progress:true) is tracked and emits no event" <|
+        , test "task start (in-progress:true) is tracked and emits no event" <|
             \_ ->
                 let
                     ( started, ev ) =

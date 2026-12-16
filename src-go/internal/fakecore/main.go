@@ -6,16 +6,17 @@
 //   - stdin: UX (user content, a JSON content item) and CI (command input)
 //     frames
 //   - stdout: SM task on startup, UX echoes, Ax deltas + AX terminators for
-//     a canned assistant reply, SM model_list on EOF, and CO replies to CI
-//     commands (with the caller's command_id echoed so the backend's
+//     a canned assistant reply, SM model-list on EOF, and CO replies to CI
+//     commands (with the caller's command-id echoed so the backend's
 //     pending-command name injection can be verified)
 //
-// v17: CI is {command_id, name, args} and CO is {command_id, result,
-// is_error}; every CO error carries a code from the protocol vocabulary.
+// v22: CI is {command-id, name, args} and CO is {command-id, result,
+// is-error}; every CO error carries a code from the protocol vocabulary,
+// lower case since v22, and the human-readable line is `text` (v21).
 // v20: the command that carries an OAuth authorization code is `mcp_authorize`,
 // not `mcp_confirm`. The core shipped no alias, so answering the retired name
 // here would be inventing one — and a client still sending it would pass a test
-// the real core refuses with REQUEST_UNKNOWN_COMMAND. The v16 names
+// the real core refuses with request-unknown-command. The v16 names
 // (`reasoning_level_set`, `mcp_skip`) are implemented because they are still
 // canonical, not because they are old.
 //
@@ -26,16 +27,16 @@
 //	save          writes the session file (mirrors real alayacore's
 //	              `:save` with an empty filename → --session file) and
 //	              replies CO ok with the path
-//	model_set     replies CO ok with the model id echoed
-//	model_load    re-reads <config-path>/model.conf, emits SM model_list from
+//	model-set     replies CO ok with the model id echoed
+//	model-load    re-reads <config-path>/model.conf, emits SM model-list from
 //	              it (the canned list when the file is absent/empty), then
 //	              replies CO ok — this is how the adapter applies a model edit
 //	              since v19 removed model_sync
-//	reasoning_level_set — replies CO ok with the level echoed
-//	tool_confirm / tool_decline — replies CO ok with the call id
+//	reasoning-level-set — replies CO ok with the level echoed
+//	tool-confirm / tool-decline — replies CO ok with the call id
 //	cancel        replies CO ok
-//	mcp_authorize / mcp_decline / mcp_skip — replies CO ok
-//	(anything else) replies CO with is_error=true
+//	mcp-authorize / mcp-decline / mcp-skip — replies CO ok
+//	(anything else) replies CO with is-error=true
 //
 // A `--session <path>` flag makes it write a session file on startup
 // (mirrors real alayacore creating session.alaya), so resume_session
@@ -158,7 +159,7 @@ func nextReplyID() string {
 // real alayacore's `context` field on task SM frames, adapter-guide).
 // Each completed task consumes a fixed amount; the frontend renders the
 // session bar readout "used/limit pct%" from context and the active
-// model's context_limit.
+// model's context-limit.
 var contextTokens int
 
 // taskDoneFrame emits the task-completion SM frame carrying the current
@@ -171,7 +172,7 @@ var contextTokens int
 func taskDoneFrame() string {
 	contextTokens += 4096
 	return fmt.Sprintf(
-		`{"type":"task","data":{"in_progress":false,"context_tokens":%d,"step_tps":%.1f,"ttft_ms":%d}}`,
+		`{"type":"task","data":{"in-progress":false,"context-tokens":%d,"step-tps":%.1f,"ttft-ms":%d}}`,
 		contextTokens, lastStepTps, lastTtftMs,
 	)
 }
@@ -185,7 +186,7 @@ func taskDoneFrame() string {
 func taskDoneBareFrame() string {
 	contextTokens += 4096
 	return fmt.Sprintf(
-		`{"type":"task","data":{"in_progress":false,"context_tokens":%d}}`,
+		`{"type":"task","data":{"in-progress":false,"context-tokens":%d}}`,
 		contextTokens,
 	)
 }
@@ -210,7 +211,7 @@ var (
 )
 
 type cmdMsg struct {
-	CommandID string `json:"command_id"`
+	CommandID string `json:"command-id"`
 	Name      string `json:"name"`
 	Args      string `json:"args"`
 }
@@ -291,7 +292,7 @@ func streamReply() {
 	// until the task ends and never shows live speed while streaming.
 	contextTokens += 1024
 	writeFrame("SM", fmt.Sprintf(
-		`{"type":"task","data":{"in_progress":true,"current_step":2,"context_tokens":%d,"step_tps":%.1f,"ttft_ms":%d}}`,
+		`{"type":"task","data":{"in-progress":true,"current-step":2,"context-tokens":%d,"step-tps":%.1f,"ttft-ms":%d}}`,
 		contextTokens, lastStepTps, lastTtftMs,
 	))
 	contentDelta(aid2, "text", "Received prompt: "+stagedText+versionSuffix())
@@ -308,7 +309,7 @@ func writeRuntimeConf(configDir, modelName string) error {
 	if err := os.MkdirAll(configDir, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(configDir, "runtime.conf"), []byte("active_model: \""+modelName+"\"\n"), 0o644)
+	return os.WriteFile(filepath.Join(configDir, "runtime.conf"), []byte("active-model: \""+modelName+"\"\n"), 0o644)
 }
 
 // realLLMReply forwards the staged user prompt to llmURL (OpenAI-
@@ -316,7 +317,7 @@ func writeRuntimeConf(configDir, modelName string) error {
 // response, and translates each delta.content into an At frame on a
 // single stable history id (so the client's per-(role,id) delta
 // accumulation works). At the end it broadcasts an SM task frame
-// with the measured step_tps / ttft_ms — the speed the session-bar
+// with the measured step-tps / ttft-ms — the speed the session-bar
 // reads. If the upstream call fails or returns no choices, it emits
 // an SM error frame followed by a bare task_end so the runner marks
 // the node as failed rather than hanging.
@@ -423,7 +424,7 @@ func realLLMReply() {
 	contentComplete(aid, "text", "")
 	contextTokens += tokenCount * 4 // rough context bump
 	writeFrame("SM", fmt.Sprintf(
-		`{"type":"task","data":{"in_progress":false,"context_tokens":%d,"step_tps":%.1f,"ttft_ms":%d}}`,
+		`{"type":"task","data":{"in-progress":false,"context-tokens":%d,"step-tps":%.1f,"ttft-ms":%d}}`,
 		contextTokens, lastStepTps, lastTtftMs,
 	))
 	history = append(history, histMsg{"assistant", fullText.String(), aid})
@@ -431,21 +432,22 @@ func realLLMReply() {
 
 func coOk(commandID string, result map[string]any) {
 	payload, _ := json.Marshal(map[string]any{
-		"command_id": commandID,
+		"command-id": commandID,
 		"result":     result,
-		"is_error":   false,
+		"is-error":   false,
 	})
 	writeFrame("CO", string(payload))
 }
 
 // coErr answers a refusal with the uniform error object the real core sends:
-// `result` is {code, message}, where code comes from the protocol's closed
-// vocabulary (v17).
+// `result` is {code, text}, where code comes from the protocol's closed
+// vocabulary (v17, lower-cased by v22) and `text` is the line a human reads
+// (v21 renamed it from `message`).
 func coErr(commandID, code, message string) {
 	payload, _ := json.Marshal(map[string]any{
-		"command_id": commandID,
-		"result":     map[string]any{"code": code, "message": message},
-		"is_error":   true,
+		"command-id": commandID,
+		"result":     map[string]any{"code": code, "text": message},
+		"is-error":   true,
 	})
 	writeFrame("CO", string(payload))
 }
@@ -455,15 +457,15 @@ func coErr(commandID, code, message string) {
 // not invent an object where the real core sends none.
 func coNull(commandID string) {
 	payload, _ := json.Marshal(map[string]any{
-		"command_id": commandID,
+		"command-id": commandID,
 		"result":     nil,
-		"is_error":   false,
+		"is-error":   false,
 	})
 	writeFrame("CO", string(payload))
 }
 
 // smError reports a frame-level failure (a CI the agent cannot read, or one
-// with no command_id). v17: a CO answers exactly one CI, so a request with no
+// with no command-id). v17: a CO answers exactly one CI, so a request with no
 // id to echo is an SM error instead of a CO nobody can correlate.
 func smError(text string) {
 	payload, _ := json.Marshal(map[string]any{
@@ -474,7 +476,7 @@ func smError(text string) {
 }
 
 // modelListFromConf reads <config-path>/model.conf and turns it into the
-// model_list JSON shape. A missing or empty file is "no list here" (false),
+// model-list JSON shape. A missing or empty file is "no list here" (false),
 // which is what makes the canned fixtures below the fallback.
 //
 // This is deliberately a small generic parser, not a copy of AlayaCore's: the
@@ -512,7 +514,7 @@ func modelListFromConf() ([]map[string]any, bool) {
 	return models, len(models) > 0
 }
 
-// confValue maps a model.conf value to the JSON value model_list carries:
+// confValue maps a model.conf value to the JSON value model-list carries:
 // quoted → string, true/false → bool, a JSON array/object → raw JSON, an
 // integer → number, anything else → the raw text.
 func confValue(v string) any {
@@ -554,7 +556,7 @@ func smModelList() {
 	// creates its default config in that case.
 	if models, ok := modelListFromConf(); ok {
 		payload, _ := json.Marshal(map[string]any{
-			"type": "model_list",
+			"type": "model-list",
 			"data": map[string]any{"models": models},
 		})
 		writeFrame("SM", string(payload))
@@ -562,15 +564,15 @@ func smModelList() {
 	}
 
 	// Full ModelInfo shape, mirroring real alayacore's protocol.ModelInfo
-	// field for field: id, name, protocol_type, base_url, api_key,
-	// model_name, context_limit, max_tokens, reasoning_field,
-	// reasoning_0/1/2, serial_tool_calls, input_modalities.
+	// field for field: id, name, protocol-type, base-url, api-key,
+	// model-id, context-limit, max-tokens, reasoning-field,
+	// reasoning-0/1/2, serial-tool-calls, input-modalities.
 	//
 	// Two details of the real payload are reproduced on purpose, because
 	// AlayaFace rewrites model.conf from what it reads here:
-	//   - serial_tool_calls and input_modalities have no omitempty upstream,
+	//   - serial-tool-calls and input-modalities have no omitempty upstream,
 	//     so they are ALWAYS present, and fakecore always sends them too;
-	//     `input_modalities` is null for "not declared" and [] for "declared,
+	//     `input-modalities` is null for "not declared" and [] for "declared,
 	//     no media", two settings that must not collapse into one;
 	//   - the other optional fields appear only when set, so the client's
 	//     "absent means the provider default" path stays covered.
@@ -596,24 +598,24 @@ func smModelList() {
 			}
 		}
 		payload := fmt.Sprintf(
-			`{"type":"model_list","data":{"models":[{"id":1,"name":%q,"protocol_type":"openai","base_url":%q,"api_key":"","model_name":%q,"context_limit":262144,"max_tokens":0,"serial_tool_calls":false}]}}`,
+			`{"type":"model-list","data":{"models":[{"id":1,"name":%q,"protocol-type":"openai-chat-completions","base-url":%q,"api-key":"","model-id":%q,"context-limit":262144,"max-tokens":0,"serial-tool-calls":false}]}}`,
 			name, llmURL, llmModel,
 		)
 		writeFrame("SM", payload)
 		return
 	}
-	payload := `{"type":"model_list","data":{"models":[` +
+	payload := `{"type":"model-list","data":{"models":[` +
 		// A plain entry: no optional field set, so the editor must show
 		// AlayaCore's defaults (reasoning_content, concurrent tool calls).
-		`{"id":1,"name":"fake-model-1","protocol_type":"openai","base_url":"http://localhost:11434/v1","api_key":"fake","model_name":"model-1","context_limit":8192,"max_tokens":2048,"input_modalities":[],"serial_tool_calls":false},` +
+		`{"id":1,"name":"fake-model-1","protocol-type":"openai-chat-completions","base-url":"http://localhost:11434/v1","api-key":"fake","model-id":"model-1","context-limit":8192,"max-tokens":2048,"input-modalities":[],"serial-tool-calls":false},` +
 		// An entry configured the way a vLLM endpoint is: reasoning under
 		// the other key, per-level provider JSON, tool calls that must run
 		// one at a time.
-		`{"id":2,"name":"fake-model-2","protocol_type":"openai","base_url":"http://localhost:11434/v1","api_key":"fake","model_name":"model-2","context_limit":16384,"max_tokens":4096,"reasoning_field":"reasoning","reasoning_1":{"thinking":{"type":"enabled"}},"reasoning_2":{"thinking":{"type":"enabled"},"effort":"max"},"serial_tool_calls":true,` +
+		`{"id":2,"name":"fake-model-2","protocol-type":"openai-chat-completions","base-url":"http://localhost:11434/v1","api-key":"fake","model-id":"model-2","context-limit":16384,"max-tokens":4096,"reasoning-field":"reasoning","reasoning-1":{"thinking":{"type":"enabled"}},"reasoning-2":{"thinking":{"type":"enabled"},"effort":"max"},"serial-tool-calls":true,` +
 		// A media declaration, which must come back out unchanged on the
 		// other side of an edit+save — and [] on fake-model-1 must not turn
 		// into an absent line.
-		`"input_modalities":["text"]}]}}`
+		`"input-modalities":["text"]}]}}`
 	writeFrame("SM", payload)
 }
 
@@ -628,24 +630,24 @@ func handleCmd(raw string) {
 	if msg.CommandID == "" {
 		// Readable but uncorrelatable: refused at the input boundary with no
 		// execution and no CO, exactly like the real core.
-		smError("command input frame has no command_id")
+		smError("command input frame has no command-id")
 		return
 	}
 	switch msg.Name {
-	case "reasoning_level_set":
+	case "reasoning-level-set":
 		// Mirror real alayacore: accepts a level (0|1|2) and echoes it.
 		coOk(msg.CommandID, map[string]any{"level": msg.Args})
 	case "fork":
 		// input = "<historyId> <targetFile>"
 		fields := strings.Fields(msg.Args)
 		if len(fields) < 2 {
-			coErr(msg.CommandID, "REQUEST_INVALID_ARGS", "fork needs <historyId> <targetFile>")
+			coErr(msg.CommandID, "request-invalid-args", "fork needs <historyId> <targetFile>")
 			return
 		}
 		historyID := fields[0]
 		target := fields[len(fields)-1]
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			coErr(msg.CommandID, "IO_WRITE_FAILED", "cannot create fork dir")
+			coErr(msg.CommandID, "io-write-failed", "cannot create fork dir")
 			return
 		}
 		// The fork's session.alaya carries exactly the truncated history
@@ -657,7 +659,7 @@ func handleCmd(raw string) {
 			"history": truncateHistory(historyID),
 		})
 		if err := os.WriteFile(target, payload, 0o644); err != nil {
-			coErr(msg.CommandID, "IO_WRITE_FAILED", "cannot write session file")
+			coErr(msg.CommandID, "io-write-failed", "cannot write session file")
 			return
 		}
 		coOk(msg.CommandID, map[string]any{"message": "forked"})
@@ -679,24 +681,24 @@ func handleCmd(raw string) {
 				payload = []byte(`{"version":1,"saved":true}`)
 			}
 			if err := os.WriteFile(sessionFile, payload, 0o644); err != nil {
-				coErr(msg.CommandID, "IO_WRITE_FAILED", "cannot write session file")
+				coErr(msg.CommandID, "io-write-failed", "cannot write session file")
 				return
 			}
 		}
 		coOk(msg.CommandID, map[string]any{"path": sessionFile})
-	case "model_set":
-		// Mirror real alayacore: model_set persists the active model to
-		// the config dir's runtime.conf (`active_model: <name>`), so the
+	case "model-set":
+		// Mirror real alayacore: model-set persists the active model to
+		// the config dir's runtime.conf (`active-model: <name>`), so the
 		// preset-level set-default-model flow is testable end to end.
 		if configDir != "" {
 			name := fmt.Sprintf("fake-model-%s", msg.Args)
 			if err := writeRuntimeConf(configDir, name); err != nil {
-				coErr(msg.CommandID, "IO_WRITE_FAILED", "cannot write runtime.conf")
+				coErr(msg.CommandID, "io-write-failed", "cannot write runtime.conf")
 				return
 			}
 		}
 		coOk(msg.CommandID, map[string]any{"modelId": msg.Args})
-	case "model_load":
+	case "model-load":
 		smModelList()
 		// Test-double affordance: a candidate containing `invalid: true` is
 		// refused the way the real core refuses a block that fails
@@ -706,31 +708,31 @@ func handleCmd(raw string) {
 		if configDir != "" {
 			if data, err := os.ReadFile(filepath.Join(configDir, "model.conf")); err == nil &&
 				strings.Contains(string(data), "invalid: true") {
-				coErr(msg.CommandID, "CONFIG_MODEL_INVALID", "invalid config")
+				coErr(msg.CommandID, "config-model-invalid", "invalid config")
 				return
 			}
 		}
 		coOk(msg.CommandID, map[string]any{"ok": true})
-	case "tool_confirm", "tool_decline":
-		coOk(msg.CommandID, map[string]any{"call_id": msg.Args, "allowed": msg.Name == "tool_confirm"})
+	case "tool-confirm", "tool-decline":
+		coOk(msg.CommandID, map[string]any{"call-id": msg.Args, "allowed": msg.Name == "tool-confirm"})
 	case "cancel":
 		coOk(msg.CommandID, map[string]any{"cancelled": true})
 	case "quit", "q":
 		// `quit` became a session command in protocol v12 (with the `q`
 		// alias, which the real core resolves through commands.Canonical
 		// before dispatch, so a client may send either word). It answers
-		// with a null CO, stops accepting new work with STATE_SHUTTING_DOWN, and
+		// with a null CO, stops accepting new work with state-shutting-down, and
 		// lets a task already in flight finish before ending. The fake has no
 		// task to drain, so what it must get right is the ORDER: CO first,
 		// then the terminal `closed` frame, then exit — which main() writes
 		// when it sees quitting.
 		if strings.TrimSpace(msg.Args) != "" {
-			coErr(msg.CommandID, "REQUEST_INVALID_ARGS", "usage: :quit (no arguments)")
+			coErr(msg.CommandID, "request-invalid-args", "usage: :quit (no arguments)")
 			return
 		}
 		coNull(msg.CommandID)
 		quitting = true
-	case "mcp_authorize":
+	case "mcp-authorize":
 		// args are "<server> <code> <redirect_uri> [iss]"; the CO names the
 		// server, as the real core's result does (the code itself never comes
 		// back — it went to the waiting MCP authorization flow).
@@ -739,10 +741,10 @@ func handleCmd(raw string) {
 			server = fields[0]
 		}
 		coOk(msg.CommandID, map[string]any{"server": server})
-	case "mcp_decline", "mcp_skip":
+	case "mcp-decline", "mcp-skip":
 		coOk(msg.CommandID, map[string]any{"server": msg.Args})
 	default:
-		coErr(msg.CommandID, "REQUEST_UNKNOWN_COMMAND", "unknown command: "+msg.Name)
+		coErr(msg.CommandID, "request-unknown-command", "unknown command: "+msg.Name)
 	}
 }
 
@@ -807,7 +809,7 @@ func main() {
 	}
 
 	// Version announcement (mirrors real alayacore's first boot SM
-	// {"type":"version","data":{"message_version":N,"core_version":"..."}}).
+	// {"type":"version","data":{"message-version":N,"core-version":"..."}}).
 	// The frontend-side startup probe (check_alayacore) reads this
 	// frame and rejects binaries whose protocol has drifted; we MUST
 	// match core.SupportedMessageVersion exactly, otherwise every
@@ -818,8 +820,8 @@ func main() {
 	version, _ := json.Marshal(map[string]any{
 		"type": "version",
 		"data": map[string]any{
-			"message_version": core.SupportedMessageVersion,
-			"core_version":    "fakecore",
+			"message-version": core.SupportedMessageVersion,
+			"core-version":    "fakecore",
 		},
 	})
 	writeFrame("SM", string(version))
@@ -835,7 +837,7 @@ func main() {
 			"id":                "boot",
 			"title":             "fake core ready",
 			"cwd":               cwd,
-			"in_progress":       false, // mirrors real alayacore's boot task frame
+			"in-progress":       false, // mirrors real alayacore's boot task frame
 			"builtin_tools":     *builtinToolsFlag,
 			"builtin_tools_set": btSet,
 			"tool_confirm":      *toolConfirmFlag,
@@ -846,18 +848,18 @@ func main() {
 	writeFrame("SM", string(boot))
 
 	// Reasoning-level notification (mirrors real alayacore's SM
-	// {"type":"reasoning_level","data":{"level":N}} boot frame): the frontend
+	// {"type":"reasoning-level","data":{"level":N}} boot frame): the frontend
 	// reads the level (0|1|2) from it for the session bar's reasoning
 	// select.
 	rl := *reasoningLevelFlag
 	if rl < 0 || rl > 2 {
 		rl = 1
 	}
-	reasoning, _ := json.Marshal(map[string]any{"type": "reasoning_level", "data": map[string]any{"level": rl}})
+	reasoning, _ := json.Marshal(map[string]any{"type": "reasoning-level", "data": map[string]any{"level": rl}})
 	writeFrame("SM", string(reasoning))
 
 	// Active-model notification (mirrors real alayacore's SM "model"
-	// frame): the frontend reads context_limit from it for the session
+	// frame): the frontend reads context-limit from it for the session
 	// bar's token readout. In --llm-url mode the active model name is
 	// the same one we surface in smModelList so the session-bar title
 	// matches the model picker.
@@ -867,11 +869,11 @@ func main() {
 			activeName = activeName[i+1:]
 		}
 		writeFrame("SM", fmt.Sprintf(
-			`{"type":"model","data":{"active_id":1,"active_name":%q,"context_limit":262144}}`,
+			`{"type":"model","data":{"active-id":1,"active-name":%q,"context-limit":262144}}`,
 			activeName,
 		))
 	} else {
-		writeFrame("SM", `{"type":"model","data":{"active_id":1,"active_name":"fake-model-1","context_limit":8192}}`)
+		writeFrame("SM", `{"type":"model","data":{"active-id":1,"active-name":"fake-model-1","context-limit":8192}}`)
 	}
 
 	// Boot SMs first, then replayed history content, then the explicit
@@ -887,7 +889,7 @@ func main() {
 	// reads its input only after the delay, that is also how the v12
 	// deferral is reproduced: a prompt written during the wait stays in the
 	// pipe and is processed once the session is ready. Real alayacore used to
-	// ANSWER such a prompt with a STATE_MCP_NOT_READY error (v11); from v12 a
+	// ANSWER such a prompt with a state-mcp-not-ready error (v11); from v12 a
 	// stage the session is passing through is a reason to postpone a prompt,
 	// not to refuse it. The fake has no MCP init to gate on, so the delayed
 	// read IS the hold — do not add an error frame back here: it would test
@@ -946,7 +948,7 @@ func main() {
 				// `ready` it is HELD (see the ready comment above: this fake
 				// reads only after the delay, so the pipe is the holding
 				// slot), which is v12's behavior; v11 answered it with an
-				// STATE_MCP_NOT_READY error frame and that emulation is gone.
+				// state-mcp-not-ready error frame and that emulation is gone.
 				if inputEnded {
 					staged = 0
 					stagedText = ""
@@ -955,7 +957,7 @@ func main() {
 				// SM-task-start per adapter-guide: in_progress:true with
 				// current_step + context; step_tps / ttft_ms are absent
 				// until a step with output tokens completes.
-				writeFrame("SM", `{"type":"task","data":{"in_progress":true,"current_step":1,"context_tokens":0}}`)
+				writeFrame("SM", `{"type":"task","data":{"in-progress":true,"current-step":1,"context-tokens":0}}`)
 				if hanging {
 					// Hung task: swallow the prompt (no reply) — the
 					// runner's timeout would fail the node (removed in
