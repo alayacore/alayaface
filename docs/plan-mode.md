@@ -292,7 +292,7 @@ E2E covers the gate.
 - **P26 (ready SM)**: the marker is removed ONLY on the core's explicit
   readiness signal `SM {"type":"session","data":{"state":"ready"}}`
   (alayacore v0.62.4+, verified against the binary). Order on resume:
-  boot SMs (version/task/model-list/model/reasoning-level/video-config) →
+  boot SMs (version/task/model-list/model/reasoning-level) →
   replayed history content → **ready SM**. NO fallback: cores without the
   ready SM are unsupported (a resumed session's later LIVE plan messages
   would never auto-create). `isSessionReady` in Plan/Update.elm.

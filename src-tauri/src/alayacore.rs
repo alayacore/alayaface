@@ -30,6 +30,18 @@ use crate::wire;
 /// because a client that knows only the older format has no other way to
 /// learn that a newer one exists (adapter-guide, "Protocol Version").
 ///
+/// AFTER v22, one SM type was REMOVED with no bump: `video-config`. Its two
+/// values had one writer (`:video-config-set`, sent by the adapter that would
+/// have read the frame), its startup broadcast was a constant 0/0, and a video
+/// carries its own fps/res stamped when it enters the record — so nothing was
+/// lost by dropping it, and the core's reasoning is that the number moves only
+/// for what an adapter cannot otherwise learn exists. AlayaFace never read the
+/// frame and never sends the command, so this needed no change here. It is
+/// recorded as the counter-example to the paragraph above: THE PIN DOES NOT
+/// TRACK EVERY WIRE CHANGE. A removed type is invisible to the pin and to every
+/// check in this repo, which is safe only while nothing reads it — the day this
+/// client wants the video default, the number will not have moved.
+///
 /// v22: every name this project invents is spelled with hyphens, and two
 /// configuration values moved with it. On the wire: `call-id`, `is-error`,
 /// `command-id`, `in-progress`, `current-step`, `max-steps`, `context-tokens`,
