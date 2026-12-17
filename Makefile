@@ -78,7 +78,8 @@ check-schema:
 	./scripts/check-mcp-schema.sh
 
 # Protocol drift check: the six facts about AlayaCore's wire format that this
-# repo duplicates — message-version, the TLV tag alphabet, the session states it
+# repo duplicates, plus the one contract that is entirely ours (the CO command
+# names the client renders vs the names the backends send) — message-version, the TLV tag alphabet, the session states it
 # broadcasts, the command names we send, the input modality vocabulary
 # model.conf's input-modalities draws from, and the protocol-type vocabulary
 # model.conf's protocol-type takes. Compares them against AlayaCore

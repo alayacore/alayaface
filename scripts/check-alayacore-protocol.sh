@@ -17,7 +17,10 @@
 #                          inferring the end from EOF on stdout).
 #   4. the command
 #                       vocabulary — a command we send that the core renamed
-#                       comes back as a REQUEST_UNKNOWN_COMMAND CO at best.
+#                       comes back as a REQUEST_UNKNOWN_COMMAND CO at best, and
+#                       (4b) a command the CLIENT renders a result for that we no
+#                       longer send is an arm that can never run: the status line
+#                       it would have written is gone with no error.
 #   5. the input modality
 #       vocabulary      — the CONTENT KINDS a user message may carry, i.e. the
 #                       set `model.conf`'s `input_modalities` is validated
@@ -90,6 +93,12 @@ C_KINDS="$CORE/internal/protocol/kinds.go"
 # (TypeImage = wire.KindImage), so resolving one takes two files, not one.
 C_MEDIA="$CORE/internal/wire/media.go"
 MC="$REPO/src-elm/src/Session/ModelConfig.elm"
+# The one client module that reads a CO's `name` and decides what to write for it
+# (section 4b). Named rather than globbed over the client: a second module that
+# grows a `case name of` would have to be added here, which is the point — the
+# check covers the sites a reader can enumerate, not every file that contains
+# the word "name".
+C_HANDLERS="$REPO/src-elm/src/Session/Handlers.elm"
 
 fail=0
 
@@ -497,6 +506,55 @@ if [[ -n "$unknown" ]]; then
   echo "✗ AlayaFace sends command(s) AlayaCore does not register: $(echo "$unknown" | tr '\n' ' ')"
   echo "  That is a REQUEST_UNKNOWN_COMMAND CO for a user action, or silence. Either the"
   echo "  core renamed or dropped it, or this repo invented it."
+  fail=1
+fi
+
+# 4b. every command name the CLIENT renders a result for must be one this repo
+#     SENDS. This is the half of the command vocabulary that no cross-repo check
+#     can see, because both sides are ours: the backend injects the CO's `name`
+#     from the pending-commands registry — the name it put on the CI — so the set
+#     the client can ever be handed is exactly the set we send, and an arm matching
+#     a name nobody sends is unreachable.
+#
+#     It failed silently in practice. v22 hyphenated the commands, so the backends
+#     sent `mcp-authorize`/`mcp-decline` while `Session.Handlers`'s renderCommandResult
+#     still matched `mcp_authorize`/`mcp_decline`: the authorize and decline status
+#     lines stopped reaching the transcript, with no error and no fallback. Its tests
+#     stayed green because they fed the renderer the OLD name too — both sides moved
+#     together and remained consistent, which is what a check has to be aimed at
+#     differently to catch.
+#
+#     Both directions are checked: an arm for a name we no longer send is dead code
+#     hiding a lost message, and a name we send that no arm covers is only a missing
+#     line — but the same rename produces either, so the diff reports both.
+face_rendered_commands() {
+  # The case arms of renderCommandResult and nothing else: from its definition to
+  # the next top-level declaration (the same anchor check-model-schema.sh uses for
+  # ModelConfig's `fields`), then only lines that are a quoted name followed by `->`.
+  # Anchoring on the ARM is what keeps the keys the results are read by ("path",
+  # "history-id", "server") out of the list.
+  #
+  # Deliberately LOOSER than $NAME_RE — underscores included. The strict pattern
+  # would reject a stale arm outright, and then the failure reads "fix the
+  # extractor, do not delete the check" when nothing is wrong with the extractor:
+  # the code has a render arm for a command name that no longer exists. Collecting
+  # the loose set lets the subset check below name the stale arm, which is the
+  # message a reader can act on. Anti-vacuity still holds: a rename that empties
+  # this list trips require_min, and this pattern matches any lower-case word, so
+  # it cannot quietly match nothing.
+  awk '/^renderCommandResult/{f=1;next} f&&/^[^ \t]/{exit} f' "$C_HANDLERS" |
+    sed -nE 's/^[[:space:]]*"([a-z][a-z0-9_-]*)"[[:space:]]*->.*/\1/p' |
+    sort -u || true
+}
+
+face_rendered_commands > "$tmp/commands_rendered"
+require_min "rendered command (this repo)" "$(wc -l < "$tmp/commands_rendered")" 3 || fail=1
+comm -23 "$tmp/commands_rendered" "$tmp/commands_face" > "$tmp/commands_unrenderable"
+if [[ -s "$tmp/commands_unrenderable" ]]; then
+  echo "✗ AlayaFace renders a command result for a name it never sends: $(tr '\n' ' ' < "$tmp/commands_unrenderable")"
+  echo "  The backend injects the CO's name from the name it put on the CI, so that arm can"
+  echo "  never run — the status line it would have written is simply gone. The usual cause is"
+  echo "  a rename applied to the send sites and not to the renderer (or the reverse)."
   fail=1
 fi
 

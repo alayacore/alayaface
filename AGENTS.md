@@ -87,7 +87,21 @@ prompts-held-before-ready) landed with the pin at 11 and nothing noticed — the
 only symptom was a home-screen banner telling users to *downgrade* their core,
 while sessions kept running against a format the adapter claimed not to know.
 The check is mutation-verified on all six axes; an extractor that finds nothing
-fails as "fix the extractor, do not delete the check". Axes five and six are the
+fails as "fix the extractor, do not delete the check".
+
+**Section 4b is not a fact AlayaCore owns, and it is the one that bit.** The
+backend injects a CO's `name` from the pending-commands registry — the name it
+put on the CI — so the names `Session.Handlers.renderCommandResult` can ever be
+handed are exactly the names this repo SENDS, and an arm matching anything else
+can never run. v22 hyphenated the commands and the render arms kept the old
+spelling, so the MCP authorize/decline status lines stopped reaching the
+transcript with no error and no fallback; their tests stayed green because they
+fed the renderer the old name too. The check compares the arms against the send
+sites (`comm`, both directions reported), so a rename applied to one side alone
+goes red. It is the shape to look for whenever two halves of a contract are both
+ours: nothing cross-repo can see it, and a suite that mirrors the bug stays green.
+Its extractor is deliberately LOOSER than `$NAME_RE` (underscores included) so a
+stale arm is reported by name rather than as a broken extractor. Axes five and six are the
 ones the config-side schema check structurally cannot cover: it diffs key NAMES,
 so `modalityVocabulary` could drift from `planeKinds[PlaneUser]`, or
 `protocolVocabulary` from `ProtocolTypes`, while every other check stayed green
@@ -313,7 +327,7 @@ cd src-tauri && cargo test          # (and cargo clippy --lib: no errors)
 ./scripts/check-backend-parity.sh
 make check-invariants               # windowPositions read path + JS-bridge freeze
 make check-schema                   # model.conf fields vs AlayaCore
-make check-protocol                 # message-version, tags, states, commands, modalities, protocol types
+make check-protocol                 # message-version, tags, states, commands (+render arms), modalities, protocol types
 make check-css                      # stylesheets the browser can actually parse
 make e2e                            # every script in e2e/scripts.txt
 ```
