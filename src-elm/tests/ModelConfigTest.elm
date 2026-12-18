@@ -113,15 +113,20 @@ blank =
     MC.emptyDraft
 
 
-{-| The smallest draft that IS savable: `blank` plus the two text fields
-AlayaCore's `validateModel` requires. Per-field tests start here so that the
-problem list they assert contains only the field under test — starting from
-`blank` would mix in "base-url is required" and every assertion would be about
-two things at once.
+{-| The smallest draft that IS savable: `blank` plus the four text fields
+AlayaCore's `validateModel` requires (`protocol-type`, `base-url`, `api-key`,
+`model-id`; the first two are already set by `emptyDraft`). Per-field tests start
+here so that the problem list they assert contains only the field under test —
+starting from `blank` would mix in "base-url is required" and every assertion
+would be about several things at once.
 -}
 clean : T.ModelDraft
 clean =
-    { blank | baseUrl = "https://api.example.com/v1", modelId = "gpt-4o" }
+    { blank
+        | baseUrl = "https://api.example.com/v1"
+        , apiKey = "k"
+        , modelId = "gpt-4o"
+    }
 
 
 minimal : T.ModelInfo
@@ -454,16 +459,21 @@ suite =
             , test "a brand-new model is NOT savable until the required fields are filled" <|
                 \_ ->
                     -- This assertion used to read "a brand-new model is savable",
-                    -- and that was the bug: an entry with no base-url or
+                    -- and that was the bug: an entry with no base-url, api-key or
                     -- model-id is what the form shipped, and saving one is how
                     -- a model disappears. `syncFromContent` skips entries that
                     -- fail `validateModel`, then `writeConfigFile` persists the
                     -- survivors — so the entry is gone from the user's model.conf
                     -- BEFORE the config-model-invalid reply explains why. The refusal
                     -- has to come from the client, at Save time.
-                    Expect.equal [ "base-url", "model-id" ]
+                    --
+                    -- `api-key` joined the list when AlayaCore started rejecting a
+                    -- keyless block at load: every provider constructor refuses an
+                    -- empty key, so the alternative was a model in the selector
+                    -- that failed on first use.
+                    Expect.equal [ "base-url", "api-key", "model-id" ]
                         (MC.draftProblems MC.emptyDraft |> List.map Tuple.first)
-            , test "…and filling exactly those two makes it savable" <|
+            , test "…and filling exactly those makes it savable" <|
                 \_ -> Expect.equal [] (MC.draftProblems clean)
             , test "the required-field message says what is at stake" <|
                 \_ ->

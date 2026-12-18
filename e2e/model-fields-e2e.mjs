@@ -303,6 +303,15 @@ async function main() {
   await setField("base-url", "http://localhost:11434/v1");
   if (await saveDisabled()) throw new Error("Save still disabled after restoring base-url");
 
+  // `api-key` is required too, and the same reasoning applies: AlayaCore rejects
+  // a keyless block at load, because every provider constructor refuses an empty
+  // key. A model that loaded without one appeared in the selector and failed on
+  // its first use, so the refusal has to happen at Save.
+  await setField("api-key", "");
+  if (!(await saveDisabled())) throw new Error("Save enabled with an empty api-key (the entry would be deleted on sync)");
+  await setField("api-key", "fake");
+  if (await saveDisabled()) throw new Error("Save still disabled after restoring api-key");
+
   // `name` is NOT required — validateModel does not test it. Refusing it would
   // block a save the core accepts and strand an entry whose base URL the user
   // only wants to fix. (A blank name's real cost is invisibility in the list,

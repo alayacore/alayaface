@@ -284,14 +284,26 @@ pub struct ContentItem {
     pub text: String,
     #[serde(skip_serializing_if = "String::is_empty", default)]
     pub uri: String,
-    #[serde(skip_serializing_if = "is_zero", default)]
-    pub fps: i64,
+    /// Frames per second for a video. A NUMBER, not only an integer (AlayaCore
+    /// v23): Gemini's guidance for a long video is 0.5 — one frame every two
+    /// seconds — so a rate below 1 is legal and must survive the wire. A whole
+    /// rate still writes `5` with no decimal point, which is why an integer field
+    /// looked correct until a session asked for a fraction; then the whole item
+    /// failed to decode and the reader dropped the frame without a word.
+    #[serde(skip_serializing_if = "is_zero_f", default)]
+    pub fps: f64,
     #[serde(skip_serializing_if = "is_zero", default)]
     pub res: i64,
 }
 
 fn is_zero(n: &i64) -> bool {
     *n == 0
+}
+
+/// The float twin of `is_zero`: `fps` is a number, so its "absent" test is a
+/// comparison, not an equality against an integer literal.
+fn is_zero_f(f: &f64) -> bool {
+    *f == 0.0
 }
 
 /// JSON payload for a content frame (UX/AX): a content item plus the
@@ -488,6 +500,29 @@ mod tests {
     /// perfectly and still speaks a vocabulary the core stopped reading at
     /// v22. These pin the spelling in both directions, which is what a rename
     /// actually breaks. Mirrors Go's TestPayloadKeysAreTheWireSpelling.
+    /// A video's `fps` is a NUMBER, not only an integer (AlayaCore v23): Gemini's
+    /// guidance for a long video is 0.5 — one frame every two seconds. A whole
+    /// rate still writes `"fps":5`, so an integer field looks fine until a session
+    /// sets a fraction, and then the whole content item fails to decode and the
+    /// reader drops the frame without a word (reader.rs's `_` arm). Pinned here
+    /// because the failure is silent and the fix is a type.
+    #[test]
+    fn a_fractional_video_rate_decodes() {
+        let item: ContentData =
+            serde_json::from_str(r#"{"type":"video","uri":"v.mp4","fps":0.5,"res":1}"#).unwrap();
+        assert!((item.item.fps - 0.5).abs() < f64::EPSILON);
+        assert_eq!(item.item.res, 1);
+
+        // A whole rate is still written without a decimal point, and must not
+        // gain one on the way back out.
+        let whole = ContentData {
+            meta: ContentMeta::default(),
+            item: ContentItem { kind: "video".into(), fps: 5.0, res: 0, ..Default::default() },
+        };
+        let s = serde_json::to_string(&whole).unwrap();
+        assert!(s.contains("\"fps\":5"), "whole rate wrote {s}, want 5 not 5.0");
+    }
+
     #[test]
     fn payload_keys_are_the_wire_spelling() {
         // Decoding the core's own spelling must fill the struct.

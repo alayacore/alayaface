@@ -257,8 +257,11 @@ type ContentItem struct {
 	Type string `json:"type"`
 	Text string `json:"text,omitempty"`
 	URI  string `json:"uri,omitempty"`
-	FPS  int    `json:"fps,omitempty"` // video only
-	Res  int    `json:"res,omitempty"` // video only
+	// FPS is a NUMBER, not only an integer (AlayaCore v23): 0.5 is a legal rate
+	// (one frame every two seconds), and a whole rate still writes 5. An int
+	// field here fails the whole unmarshal on a fraction, which drops the frame.
+	FPS float64 `json:"fps,omitempty"` // video only; 0 = unset, may be fractional
+	Res int     `json:"res,omitempty"` // video only
 }
 
 // ContentData is the JSON payload for a content frame (UX/AX): a content item

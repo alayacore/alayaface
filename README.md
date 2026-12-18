@@ -182,8 +182,8 @@ for you:
   from your `model.conf` on the next save. Keys newer than this
   build are carried through untouched rather than dropped
   (`src-elm/src/Session/ModelConfig.elm`, checked by `make check-schema`).
-  The three fields AlayaCore *requires* (`protocol-type`, `base-url`,
-  `model-id`) cannot be saved empty for the same reason: a model missing one
+  The four fields AlayaCore *requires* (`protocol-type`, `base-url`,
+  `api-key`, `model-id`) cannot be saved empty for the same reason: a model missing one
   is skipped at load and then reads as absent, and the error only arrives after
   the file was written. `name` is not required, so a nameless model stays
   editable and simply shows its `model-id` in the list instead of a blank row.

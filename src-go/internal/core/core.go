@@ -51,6 +51,14 @@ import (
 // check in this repo, which is safe only while nothing reads it — the day this
 // client wants the video default, the number will not have moved.
 //
+// v23: a video's `fps` is a number, not only an integer. A rate below 1 is
+// legal (Gemini's guidance for a long video is 0.5 — one frame every two
+// seconds), and a whole rate still writes `5` with no decimal point, so an
+// integer field decoded every session until one asked for a fraction — and
+// then the whole content item failed to decode and the reader dropped the frame
+// without a word. Both backends carry it as a float now, and each has a test
+// that decodes `0.5` and asserts a whole rate does not gain a decimal point.
+// Nothing else moved: no tag, no state, no command, no config key.//
 // v22: every name this project invents is spelled with hyphens, and two
 // configuration values moved with it. On the wire: `call-id`, `is-error`,
 // `command-id`, `in-progress`, `current-step`, `max-steps`, `context-tokens`,
@@ -164,7 +172,7 @@ import (
 //
 // Must stay in sync with src-tauri/src/alayacore.rs::SUPPORTED_MESSAGE_VERSION
 // (AGENTS.md: "two backends must stay symmetric").
-const SupportedMessageVersion = 22
+const SupportedMessageVersion = 23
 
 // SessionHeaderWindow is how far into a session file its frontmatter is
 // searched. The block is eight short scalar lines, so this is generous by

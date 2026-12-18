@@ -167,6 +167,29 @@ func TestContentDataRoundtrip(t *testing.T) {
 	}
 }
 
+// A video's fps is a NUMBER, not only an integer (AlayaCore v23): 0.5 is a
+// legal rate, and a whole rate still writes 5. An int field fails the whole
+// unmarshal on a fraction and drops the frame — silently, so it is pinned.
+// Mirrors Rust's a_fractional_video_rate_decodes.
+func TestFractionalVideoRateDecodes(t *testing.T) {
+	var item ContentData
+	if err := json.Unmarshal([]byte(`{"type":"video","uri":"v.mp4","fps":0.5,"res":1}`), &item); err != nil {
+		t.Fatalf("a fractional rate must decode: %v", err)
+	}
+	if item.FPS != 0.5 || item.Res != 1 {
+		t.Errorf("decoded fps=%v res=%d, want 0.5 and 1", item.FPS, item.Res)
+	}
+
+	// A whole rate must not gain a decimal point on the way back out.
+	b, err := json.Marshal(ContentData{ContentItem: ContentItem{Type: "video", FPS: 5}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"fps":5`) {
+		t.Errorf("whole rate wrote %s, want \"fps\":5", b)
+	}
+}
+
 // The payload keys are the WIRE, and a marshal-then-unmarshal round trip
 // cannot see them: a struct whose tag says `call_id` round-trips perfectly and
 // still speaks a vocabulary the core stopped reading at v22. These two cases

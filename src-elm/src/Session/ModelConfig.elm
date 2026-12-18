@@ -93,11 +93,18 @@ type alias Field =
       -- committing it (and rolls a live session back on refusal), but refusing
       -- at Save is what keeps the form from handing the user that error at all.
       --
-      -- Mirrored from `model_manager.go:validateModel` (the three are
-      -- `protocol-type`, `base-url`, `model-id`). `name` is NOT required
-      -- there, and this table does not invent a stricter rule than the core:
-      -- a nameless entry is still a working entry, so `displayOf` exists to
-      -- keep it visible in a list instead.
+      -- Mirrored from `model_manager.go:validateModel` (the four are
+      -- `protocol-type`, `base-url`, `api-key`, `model-id`). `name` is NOT
+      -- required there, and this table does not invent a stricter rule than the
+      -- core: a nameless entry is still a working entry, so `displayOf` exists
+      -- to keep it visible in a list instead.
+      --
+      -- `api-key` became required at the same time AlayaCore stopped letting a
+      -- keyless model load: every provider constructor refuses an empty key, so
+      -- a block without one loaded, appeared in the selector and failed on its
+      -- first use — and `handleModelSet` persisted that broken model as the
+      -- active one before the build failed. `make check-schema` compares this
+      -- set against `validateModel` in BOTH directions, which is what says so.
     , required : Bool
     , get : ModelDraft -> String
     , set : String -> ModelDraft -> ModelDraft
@@ -175,8 +182,8 @@ fields =
         "API server URL the entry talks to."
         .baseUrl
         (\v d -> { d | baseUrl = v })
-    , field "api-key" Text "API Key" "sk-..."
-        ""
+    , requiredField "api-key" Text "API Key" "sk-..."
+        "Required, even for a local endpoint: an empty key leaves the model in the list and failing on its first use."
         .apiKey
         (\v d -> { d | apiKey = v })
     , requiredField "model-id" Text "Model ID" "gpt-4o"
