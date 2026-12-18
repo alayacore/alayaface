@@ -2234,9 +2234,9 @@ viewMsgBody model sid msg =
                 [ Html.text msg.content ]
 
         T.Tool ->
-            -- Per-tool rendering (Session/ToolView.elm): edit_file shows a
-            -- red/green diff, write_file a green new-file block,
-            -- execute_command a terminal block, unknown tools fall back to
+            -- Per-tool rendering (Session/ToolView.elm): `edit` shows a
+            -- red/green diff, `write` a green new-file block, `shell` a
+            -- terminal block, unknown tools fall back to
             -- pretty-printed JSON. The output stays plain text. The tool
             -- input lives in session.toolCalls (in-memory), looked up by
             -- msg.toolId; while the input is streaming (Af) the call may be

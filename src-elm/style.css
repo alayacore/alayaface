@@ -944,8 +944,7 @@ body {
   flex-shrink: 0;
 }
 
-.tool-path,
-.tool-pattern {
+.tool-path {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.75rem;
   color: #bbb;
@@ -1865,7 +1864,7 @@ body {
   .msg-status-icon.icon-cross { color: #dc2626; }
   .tool-input { border-color: rgba(0, 0, 0, 0.15); }
   .tool-input-head { background: rgba(0, 0, 0, 0.04); color: #666; }
-  .tool-path, .tool-pattern { color: #444; }
+  .tool-path { color: #444; }
   .tool-diff-ctx { color: #6b7280; }
   .tool-diff-del { background: rgba(239, 68, 68, 0.10); color: #b91c1c; }
   .tool-diff-add { background: rgba(34, 197, 94, 0.10); color: #15803d; }

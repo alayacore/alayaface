@@ -42,6 +42,24 @@ use crate::wire;
 /// check in this repo, which is safe only while nothing reads it — the day this
 /// client wants the video default, the number will not have moved.
 ///
+/// v25: the `search` built-in tool is GONE — code search is `rg` (or
+/// `grep`/`find`) run through the `shell` tool. The built-in set is `read`,
+/// `edit`, `write` and `shell`. Nothing else moved: no tag, no state, no
+/// command, no config key. A render arm for a retired name is an arm no frame
+/// can ever reach, so `Session/ToolView.elm` loses that arm with the tool.
+///
+/// v24: the built-in tools take the bare verb — `read-file` is `read`,
+/// `write-file` is `write`, `edit-file` is `edit`, `execute-command` is
+/// `shell`. Every argument keeps its name (`path`, `content`, `old-string`,
+/// `new-string`, `command`, `pattern`, …) and no frame shape changed, so the
+/// ONE thing this repo reads differently is the `AF` start frame's `name`:
+/// an arm still spelling the old name matches nothing and falls to the
+/// pretty-printed-JSON fallback, silently, with no error and no test to catch
+/// it (the tool names are not one of the six facts the protocol check covers —
+/// `scripts/check-alayacore-protocol.sh` compares tags, states, commands,
+/// modalities and protocol types, but no tool name). `Session/ToolView.elm`
+/// moves with the pin for exactly that reason.
+///
 /// v23: a video's `fps` is a number, not only an integer. A rate below 1 is
 /// legal (Gemini's guidance for a long video is 0.5 — one frame every two
 /// seconds), and a whole rate still writes `5` with no decimal point, so an
@@ -156,7 +174,7 @@ use crate::wire;
 /// reason is invisible in a GUI build (the core's stderr is not the terminal)
 /// unless this backend reads it — see `close_child_gracefully`'s twin, the
 /// disconnect path in `reader.rs`, for what reaches the user.
-pub const SUPPORTED_MESSAGE_VERSION: i64 = 23;
+pub const SUPPORTED_MESSAGE_VERSION: i64 = 25;
 
 /// How far into a session file its frontmatter is searched.
 ///

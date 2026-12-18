@@ -9,7 +9,7 @@ module Session.ToolView exposing
 
 The transcript used to render every tool message as plain text
 (`Html.text msg.content`). This module gives each tool its own input
-display — e.g. `edit-file` becomes a red/green line diff — while the
+display — e.g. `edit` becomes a red/green line diff — while the
 output keeps the plain-text treatment. It is pure (no App.* dependency)
 so the diff/decoder logic is unit-testable.
 
@@ -17,13 +17,13 @@ Input lives in `SessionState.toolCalls[id].input` (in-memory, replayed
 on history replay via AF frames), so the caller passes the resolved
 `Maybe ToolCall` together with the message.
 
-Per-tool dispatch:
-  * `edit-file`      → line diff: red = removed, green = added
-  * `write-file`     → all lines green (new file)
-  * `execute-command`→ terminal-style command block
-  * `read-file`      → path header
-  * `search-content` → pattern header
-  * anything else      → pretty-printed JSON fallback
+Per-tool dispatch (the names are the core's, v24's bare verbs; `search` was
+retired in v25, so it has no arm):
+  * `edit`          → line diff: red = removed, green = added
+  * `write`         → all lines green (new file)
+  * `shell`         → terminal-style command block
+  * `read`          → path header
+  * anything else   → pretty-printed JSON fallback
 -}
 
 import Dict
@@ -42,7 +42,7 @@ type DiffLine
     | Added String
 
 
-{-| Line diff for edit-file's block-replacement semantics: old-string is
+{-| Line diff for `edit`'s block-replacement semantics: old-string is
 a contiguous block replaced by new-string, so unchanged lines can only
 form a common prefix and/or a common suffix. Trim those (Context), then
 the middle is the Deleted old lines followed by the Added new lines.
@@ -166,20 +166,17 @@ viewInput tc =
 viewToolInput : String -> E.Value -> Html msg
 viewToolInput name raw =
     case name of
-        "edit-file" ->
-            editFileView raw
+        "edit" ->
+            editView raw
 
-        "write-file" ->
-            writeFileView raw
+        "write" ->
+            writeView raw
 
-        "execute-command" ->
-            executeCommandView raw
+        "shell" ->
+            shellView raw
 
-        "read-file" ->
-            readFileView raw
-
-        "search-content" ->
-            searchContentView raw
+        "read" ->
+            readView raw
 
         _ ->
             fallbackJsonView raw
@@ -187,8 +184,8 @@ viewToolInput name raw =
 
 -- Per-tool input views
 
-editFileView : E.Value -> Html msg
-editFileView raw =
+editView : E.Value -> Html msg
+editView raw =
     case D.decodeValue editFileDecoder raw of
         Ok inp ->
             Html.div [ Attr.class "tool-input" ]
@@ -204,8 +201,8 @@ editFileView raw =
             fallbackJsonView raw
 
 
-writeFileView : E.Value -> Html msg
-writeFileView raw =
+writeView : E.Value -> Html msg
+writeView raw =
     case D.decodeValue writeFileDecoder raw of
         Ok ( path, content ) ->
             Html.div [ Attr.class "tool-input" ]
@@ -221,13 +218,13 @@ writeFileView raw =
             fallbackJsonView raw
 
 
-executeCommandView : E.Value -> Html msg
-executeCommandView raw =
+shellView : E.Value -> Html msg
+shellView raw =
     case D.decodeValue (D.field "command" D.string) raw of
         Ok cmd ->
             Html.div [ Attr.class "tool-input" ]
                 [ Html.div [ Attr.class "tool-input-head" ]
-                    [ Html.span [ Attr.class "tool-tag" ] [ Html.text "command" ]
+                    [ Html.span [ Attr.class "tool-tag" ] [ Html.text "shell" ]
                     ]
                 , Html.div [ Attr.class "tool-cmd" ] [ Html.text cmd ]
                 ]
@@ -236,29 +233,14 @@ executeCommandView raw =
             fallbackJsonView raw
 
 
-readFileView : E.Value -> Html msg
-readFileView raw =
+readView : E.Value -> Html msg
+readView raw =
     case D.decodeValue (D.field "path" D.string) raw of
         Ok path ->
             Html.div [ Attr.class "tool-input" ]
                 [ Html.div [ Attr.class "tool-input-head" ]
                     [ Html.span [ Attr.class "tool-tag" ] [ Html.text "read" ]
                     , Html.span [ Attr.class "tool-path" ] [ Html.text path ]
-                    ]
-                ]
-
-        Err _ ->
-            fallbackJsonView raw
-
-
-searchContentView : E.Value -> Html msg
-searchContentView raw =
-    case D.decodeValue (D.field "pattern" D.string) raw of
-        Ok pattern ->
-            Html.div [ Attr.class "tool-input" ]
-                [ Html.div [ Attr.class "tool-input-head" ]
-                    [ Html.span [ Attr.class "tool-tag" ] [ Html.text "search" ]
-                    , Html.span [ Attr.class "tool-pattern" ] [ Html.text pattern ]
                     ]
                 ]
 
