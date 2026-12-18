@@ -145,6 +145,52 @@ func TestCallbackSuccessPath(t *testing.T) {
 	}
 }
 
+// TestCallbackCarriesIss: the RFC 9207 `iss` parameter must survive the
+// callback and reach the command. AlayaCore REQUIRES it for an authorization
+// server whose metadata advertises `authorization_response_iss_parameter_supported`
+// — GitHub's does — so a callback that reads only code/state/error fails every
+// GitHub authorization with "missing required iss parameter (RFC 9207)". The
+// browser sends `iss` exactly once, here, so this is the only place it can be
+// lost, and nothing downstream can recover it.
+func TestCallbackCarriesIss(t *testing.T) {
+	filledURL, callbackBase, res := startAuthCapture(t)
+	hit(t, callbackBase+"/callback?state="+stateOf(t, filledURL)+
+		"&code=abc123&iss="+url.QueryEscape("https://github.com/login/oauth"), true)
+
+	select {
+	case got := <-res:
+		if got.Code == nil || *got.Code != "abc123" {
+			t.Fatalf("code = %v, want abc123", got.Code)
+		}
+		if want := "https://github.com/login/oauth"; got.Iss != want {
+			t.Errorf("Iss = %q, want %q — the callback dropped it and AlayaCore would reject the code", got.Iss, want)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no callback result")
+	}
+}
+
+// TestCallbackWithoutIssIsNotAFailure: a server that does not advertise
+// support sends no `iss`, and the flow must still confirm. The 4th token is
+// Optional, so omitting it is legal — refusing the code outright would break
+// every server that never heard of RFC 9207.
+func TestCallbackWithoutIssIsNotAFailure(t *testing.T) {
+	filledURL, callbackBase, res := startAuthCapture(t)
+	hit(t, callbackBase+"/callback?state="+stateOf(t, filledURL)+"&code=abc123", true)
+
+	select {
+	case got := <-res:
+		if got.Code == nil || *got.Code != "abc123" {
+			t.Fatalf("code = %v, want abc123", got.Code)
+		}
+		if got.Iss != "" {
+			t.Errorf("Iss = %q, want empty — an absent iss must stay absent", got.Iss)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no callback result")
+	}
+}
+
 // TestCallbackErrorParamDeclines: an error param must produce a single
 // decline callback.
 func TestCallbackErrorParamDeclines(t *testing.T) {

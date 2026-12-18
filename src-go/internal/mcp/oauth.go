@@ -24,8 +24,16 @@ import (
 type Result struct {
 	// Code is the authorization code, or nil on failure/timeout.
 	Code *string
-	// RedirectURI is the callback URI (needed for mcp_authorize).
+	// RedirectURI is the callback URI (needed for mcp-authorize).
 	RedirectURI string
+	// Iss is the RFC 9207 `iss` parameter from the authorization response, ""
+	// when the response carried none. AlayaCore REQUIRES it for a server whose
+	// metadata advertises `authorization_response_iss_parameter_supported` —
+	// GitHub does — so dropping it here failed every GitHub authorization with
+	// "missing required iss parameter (RFC 9207)". It is the command's optional
+	// 4th token, and this is the automatic-callback path the core documents it
+	// as being available on.
+	Iss string
 }
 
 // StartAuthFlow starts the OAuth flow: launches a callback server on
@@ -106,7 +114,7 @@ func StartAuthFlow(serverName, authURL string, openBrowser bool, onResult func(R
 		if code != "" {
 			log.Printf("[mcp_auth] Authorization code received")
 			writeCallbackPage(w, serverName, true)
-			onResult(Result{Code: &code, RedirectURI: redirectURI})
+			onResult(Result{Code: &code, RedirectURI: redirectURI, Iss: q.Get("iss")})
 		} else {
 			log.Printf("[mcp_auth] No authorization code in callback")
 			writeCallbackPage(w, serverName, false)

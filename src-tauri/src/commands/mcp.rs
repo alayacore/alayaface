@@ -100,14 +100,14 @@ async fn start_mcp_auth_inner(
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     if std::time::Instant::now() > deadline {
                         log::warn!("[mcp_auth] Timed out waiting for callback, declining");
-                        let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, None);
+                        let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, None, None);
                         return;
                     }
                     std::thread::sleep(std::time::Duration::from_millis(100));
                 }
                 Err(e) => {
                     log::error!("[mcp_auth] Accept error: {}", e);
-                    let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, None);
+                    let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, None, None);
                     return;
                 }
             }
@@ -117,7 +117,7 @@ async fn start_mcp_auth_inner(
         let mut request_line = String::new();
         if reader.read_line(&mut request_line).is_err() {
             log::error!("[mcp_auth] Failed to read request line");
-            let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, None);
+            let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, None, None);
             return;
         }
         let parts: Vec<&str> = request_line.split_whitespace().collect();
@@ -136,30 +136,58 @@ async fn start_mcp_auth_inner(
         if let Some(err) = params.get("error") {
             let desc = params.get("error_description").map(|s| s.as_str()).unwrap_or("");
             log::error!("[mcp_auth] Auth error: {}: {}", err, desc);
-            let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, None);
+            let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, None, None);
             return;
         }
         match params.get("state") {
             Some(returned_state) if returned_state == &state => {}
             _ => {
                 log::warn!("[mcp_auth] State mismatch");
-                let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, None);
+                let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, None, None);
                 return;
             }
         }
+        // RFC 9207's `iss`. AlayaCore requires it whenever the authorization
+        // server advertises `authorization_response_iss_parameter_supported`, and
+        // GitHub does — so dropping it here made every GitHub authorization fail
+        // with "missing required iss parameter". It is the command's optional 4th
+        // token, and this is the automatic-callback path the core says it is
+        // available on.
+        let iss = params.get("iss").cloned();
         match params.get("code") {
             Some(code) => {
                 log::info!("[mcp_auth] Authorization code received");
-                let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, Some(code));
+                let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, Some(code), iss.as_deref());
             }
             None => {
                 log::warn!("[mcp_auth] No authorization code in callback");
-                let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, None);
+                let _ = send_mcp_result(&sessions_arc, &sid, &sname, &ruri, None, None);
             }
         }
     });
 
     Ok(filled_url)
+}
+
+/// The `:mcp-authorize` argument list: server, code, redirect_uri, and the
+/// RFC 9207 `iss` as the OPTIONAL 4th token (`commands.Defs` declares exactly
+/// three tokens plus `Optional(Token("iss"))`, and the dispatcher refuses any
+/// other count — so an absent iss must be OMITTED, not sent empty).
+///
+/// Pure, and named, because the token count is the part that a wrong edit gets
+/// silently wrong: three tokens is valid, four with an empty iss is a
+/// `REQUEST_INVALID_ARGS` refusal, and three when the server advertised
+/// `authorization_response_iss_parameter_supported` is the GitHub failure.
+fn authorize_input(server_name: &str, code: &str, redirect_uri: &str, iss: Option<&str>) -> String {
+    let mut input = format!("{} {} {}", server_name, code, redirect_uri);
+    match iss {
+        Some(i) if !i.is_empty() => {
+            input.push(' ');
+            input.push_str(i);
+        }
+        _ => {}
+    }
+    input
 }
 
 /// Send the OAuth result to the session as an mcp_authorize/mcp_decline
@@ -170,6 +198,11 @@ fn send_mcp_result(
     server_name: &str,
     redirect_uri: &str,
     code: Option<&str>,
+    // RFC 9207 `iss` from the authorization response, `None` when the response
+    // carried none. `:mcp-authorize`'s 4th token is Optional, so an absent iss
+    // sends three tokens and the core skips issuer validation for a server that
+    // does not advertise support.
+    iss: Option<&str>,
 ) -> Result<(), String> {
     tauri::async_runtime::handle().block_on(async {
         // `send_cmd` locks the map only for the lookup and releases it
@@ -179,8 +212,8 @@ fn send_mcp_result(
 
         match code {
             Some(c) => {
-                let input = format!("{} {} {}", server_name, c, redirect_uri);
-                log::info!("[mcp_auth] Sending mcp_authorize: {}", input);
+                let input = authorize_input(server_name, c, redirect_uri, iss);
+                log::info!("[mcp_auth] Sending mcp-authorize: {}", input);
                 crate::commands::send_cmd(&sessions, session_id, "mcp-authorize", &input).await?;
             }
             None => {
@@ -272,6 +305,31 @@ mod tests {
         let failed = auth_callback_page("gitlab", false);
         assert!(failed.contains("Authorization Failed"));
         assert!(failed.contains("Server: gitlab"));
+    }
+
+    #[test]
+    fn authorize_input_carries_iss_as_the_fourth_token() {
+        // GitHub's authorization server advertises
+        // `authorization_response_iss_parameter_supported`, so AlayaCore
+        // REQUIRES the parameter and refuses the code without it.
+        let input = authorize_input("github", "abc123", "http://127.0.0.1:1/callback",
+            Some("https://github.com/login/oauth"));
+        assert_eq!(input, "github abc123 http://127.0.0.1:1/callback https://github.com/login/oauth");
+        assert_eq!(input.split_whitespace().count(), 4, "the command takes 3 tokens + an optional 4th");
+    }
+
+    #[test]
+    fn authorize_input_omits_an_absent_iss_rather_than_sending_it_empty() {
+        // A server that never heard of RFC 9207 sends no iss. The 4th token is
+        // Optional, so the omission is legal — an empty 4th token would be a
+        // fourth token the dispatcher counts, and the shape it refuses.
+        let input = authorize_input("github", "abc123", "http://127.0.0.1:1/callback", None);
+        assert_eq!(input, "github abc123 http://127.0.0.1:1/callback");
+        assert_eq!(input.split_whitespace().count(), 3);
+
+        // An empty string is the same as absent: the response carried no iss.
+        let empty = authorize_input("github", "abc123", "http://127.0.0.1:1/callback", Some(""));
+        assert_eq!(empty.split_whitespace().count(), 3, "an empty iss must not become a 4th token");
     }
 
     #[test]
