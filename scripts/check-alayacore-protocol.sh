@@ -454,10 +454,28 @@ else
   done
   REGEN=0
   EXPECT_VERSION=$(grep -v '^[[:space:]]*#' "$FIX_VERSION" | grep -v '^[[:space:]]*$' | head -1)
-  mapfile -t EXPECT_TAGS < <(grep -v '^[[:space:]]*#' "$FIX_TAGS" | grep -v '^[[:space:]]*$')
-  mapfile -t EXPECT_STATES < <(grep -v '^[[:space:]]*#' "$FIX_STATES" | grep -v '^[[:space:]]*$')
-  mapfile -t EXPECT_COMMANDS < <(grep -v '^[[:space:]]*#' "$FIX_COMMANDS" | grep -v '^[[:space:]]*$')
-  mapfile -t EXPECT_MODALITIES < <(grep -v '^[[:space:]]*#' "$FIX_MODALITIES" | grep -v '^[[:space:]]*$')
+  # The four SET axes are re-sorted on read; the protocol-type axis is not.
+  #
+  # Reading a fixture without sorting it makes the check depend on the ORDER the
+  # fixture happens to be stored in — and that order was chosen by whatever
+  # locale the machine that last refreshed it had. That is how CI came to report
+  # AF/AX/UF/UX as missing from both wire modules at once: same twelve tags, two
+  # collations, `diff` calling them different and `comm` turning the disagreement
+  # into four phantom tags. Sorting here makes the axis compare what it means to
+  # compare — the SET — so a fixture written in any order, by hand or on any
+  # machine, gives the same answer. The sibling schema checks have always done
+  # this (`check-mcp-schema.sh`, `check-model-schema.sh` both end their fixture
+  # read in `sort -u`); this script was the one that did not.
+  #
+  # `protocol-types` is deliberately LEFT UNSORTED: axis 6 compares declaration
+  # ORDER, because the model editor renders its choices in the order the list is
+  # written, and `comm` would hide a reordering that is a real (if cosmetic)
+  # difference. Its diagnostics sort their own copies, so collation never reaches
+  # `comm` there.
+  mapfile -t EXPECT_TAGS < <(grep -v '^[[:space:]]*#' "$FIX_TAGS" | grep -v '^[[:space:]]*$' | sort -u)
+  mapfile -t EXPECT_STATES < <(grep -v '^[[:space:]]*#' "$FIX_STATES" | grep -v '^[[:space:]]*$' | sort -u)
+  mapfile -t EXPECT_COMMANDS < <(grep -v '^[[:space:]]*#' "$FIX_COMMANDS" | grep -v '^[[:space:]]*$' | sort -u)
+  mapfile -t EXPECT_MODALITIES < <(grep -v '^[[:space:]]*#' "$FIX_MODALITIES" | grep -v '^[[:space:]]*$' | sort -u)
   mapfile -t EXPECT_PROTOCOL_TYPES < <(grep -v '^[[:space:]]*#' "$FIX_PROTOCOL_TYPES" | grep -v '^[[:space:]]*$')
 fi
 
@@ -474,6 +492,27 @@ require_min "protocol type" "${#EXPECT_PROTOCOL_TYPES[@]}" 2 || exit 1
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+
+# `comm`'s contract is "both inputs sorted in the current collation", and it does
+# not check it: hand it anything else and it prints a diff built from nothing.
+# That is not a hypothetical — it is how this script came to report AF, AX, UF and
+# UX as missing from BOTH wire modules at once, on a commit where all four were
+# present, and it sent whoever read it to add tags that were already there.
+#
+# Sortedness is now guaranteed twice over (every extractor ends in `sort -u`, and
+# the fixture reads sort too), but a guarantee nothing asserts is one edit away
+# from being gone — the next axis added without a `sort -u` would fail the same
+# quiet way. So assert it: an unsorted input is reported as the broken extractor
+# it is, instead of being laundered into a vocabulary difference.
+require_sorted() {
+  local label=$1 file=$2
+  if ! sort -c "$file" 2>/dev/null; then
+    echo "✗ $label is not sorted — an extractor or a fixture read lost its \`sort -u\`"
+    echo "  Every \`comm\` below assumes sorted input and will report a difference that"
+    echo "  does not exist. Fix the extractor; do not read its output as a drift."
+    fail=1
+  fi
+}
 
 # 1. message_version, against both backends. check-backend-parity.sh already
 #    asserts Rust == Go; this is the half it cannot see.
@@ -493,8 +532,11 @@ done
 face_tags > "$tmp/tags_rust"
 go_tags > "$tmp/tags_go"
 printf '%s\n' "${EXPECT_TAGS[@]}" > "$tmp/tags_core"
+require_sorted "the core's tag list" "$tmp/tags_core"
 require_min "wire tag (Rust)" "$(wc -l < "$tmp/tags_rust")" 10 || fail=1
 require_min "wire tag (Go)" "$(wc -l < "$tmp/tags_go")" 10 || fail=1
+require_sorted "Rust's tag list" "$tmp/tags_rust"
+require_sorted "Go's tag list" "$tmp/tags_go"
 for pair in "Rust|$tmp/tags_rust" "Go|$tmp/tags_go"; do
   IFS='|' read -r label file <<< "$pair"
   if ! diff -q "$tmp/tags_core" "$file" >/dev/null; then
@@ -526,6 +568,8 @@ done
 face_commands > "$tmp/commands_face"
 require_min "sent command (this repo)" "$(wc -l < "$tmp/commands_face")" 8 || fail=1
 printf '%s\n' "${EXPECT_COMMANDS[@]}" > "$tmp/commands_core"
+require_sorted "the core's command list" "$tmp/commands_core"
+require_sorted "this repo's sent-command list" "$tmp/commands_face"
 unknown=$(comm -23 "$tmp/commands_face" "$tmp/commands_core")
 if [[ -n "$unknown" ]]; then
   echo "✗ AlayaFace sends command(s) AlayaCore does not register: $(echo "$unknown" | tr '\n' ' ')"
@@ -591,6 +635,8 @@ fi
 face_modalities > "$tmp/modalities_face"
 require_min "input modality (this repo)" "$(wc -l < "$tmp/modalities_face")" 3 || fail=1
 printf '%s\n' "${EXPECT_MODALITIES[@]}" > "$tmp/modalities_core"
+require_sorted "the core's modality list" "$tmp/modalities_core"
+require_sorted "this repo's modality list" "$tmp/modalities_face"
 if ! diff -q "$tmp/modalities_core" "$tmp/modalities_face" >/dev/null; then
   echo "✗ the input-modality vocabulary differs from AlayaCore's planeKinds[PlaneUser]"
   echo "  the core admits, AlayaFace does not declare: $(comm -23 "$tmp/modalities_core" "$tmp/modalities_face" | tr '\n' ' ')"
