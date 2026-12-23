@@ -3,15 +3,15 @@
 # Refreshed by scripts/check-alayacore-protocol.sh whenever it runs with
 # AlayaCore checked out. AlayaCore is a separate repo and absent from CI,
 # so this file is what the check compares against there.
-Af
 AF
-Ax
 AX
+Af
+Ax
 CE
 CI
 CO
 SM
 UE
-Uf
 UF
 UX
+Uf

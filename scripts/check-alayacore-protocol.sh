@@ -60,6 +60,31 @@
 # and add the protocol type to `Session.ModelConfig.protocolVocabulary`.
 set -euo pipefail
 
+# Every comparison in this script is a SORTED comparison, and `sort` without a
+# pinned locale is not a fixed order: it collates by the ambient locale. Under
+# en_US.UTF-8 "Af" sorts before "AF"; under C it is the other way round. So the
+# same twelve tags come out in two different orders depending on whose machine
+# ran this, and the two halves then disagree with themselves:
+#
+#   * the fixtures are written by whoever last ran this WITH the core checked
+#     out, in that machine's order;
+#   * CI has no core, so it sorts the fixtures' side and the wire modules' side
+#     with the RUNNER's order — and the runner is C while the fixture is UTF-8.
+#
+# `diff -q` then reports two lists that contain exactly the same tags as
+# different, and `comm` — which requires input sorted in the CURRENT collation —
+# rejects both files and prints a diff built from nothing. The result is the
+# worst kind of red: it names four tags (AF AX UF UX) as missing in BOTH
+# directions and tells you to add them to wire.rs, where they already are. This
+# is not hypothetical: that is exactly what CI reported, on a check that passed
+# locally on the same commit, because the developer's locale and the runner's
+# were not the same.
+#
+# Pinning C makes every sort, comm and diff below deterministic on every machine
+# and every runner, which is what a check that compares two files has to be. It
+# also makes the ASCII patterns above mean exactly ASCII.
+export LC_ALL=C
+
 # A name AlayaCore invents is lower-case kebab-case (its own rule: a config key,
 # a payload field, an SM type, a command name, a status, an error code). Every
 # extractor that reads one of those names uses this pattern, because a check
