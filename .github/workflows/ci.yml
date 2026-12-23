@@ -136,6 +136,13 @@ jobs:
       # from the API or a phone sees a shrug. Now the failing assertion's own
       # line lands in the check annotations, where it is public.
       - name: E2E (all scripts from e2e/scripts.txt)
+        env:
+          # The suites rm -rf their mkdtemp dir on exit, screenshots included —
+          # so without this a failed run leaves NO picture of what the UI looked
+          # like, which is the one thing an unexplained e2e red needs. restart-
+          # e2e's own comment calls the shots "for debugging"; until now nothing
+          # on CI ever kept them.
+          ALAYAFACE_KEEP_ARTIFACTS: '1'
         run: |
           failed=()
           for t in $(grep -v '^\s*\#' scripts.txt | grep -v '^\s*$'); do
@@ -169,3 +176,29 @@ jobs:
           fi
           echo "all e2e suites passed"
         working-directory: e2e
+
+      # A flake you cannot reproduce is a flake you cannot fix, and the two
+      # chronic ones (pt, restart) have failed here while passing locally every
+      # time. The assertion line in the annotation says WHAT stopped; this says
+      # what the screen looked like when it did. Failure-only: a green run has
+      # nothing to keep.
+      - name: Collect e2e evidence (logs + screenshots)
+        if: failure()
+        run: |
+          mkdir -p /tmp/e2e-evidence
+          cp /tmp/e2e-*.log /tmp/e2e-evidence/ 2>/dev/null || true
+          for d in /tmp/alayaface-*/shots; do
+            [ -d "$d" ] || continue
+            cp -r "$d" /tmp/e2e-evidence/ 2>/dev/null || true
+          done
+          echo "collected:"
+          find /tmp/e2e-evidence -type f | head -40
+
+      - name: Upload e2e evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-evidence
+          path: /tmp/e2e-evidence
+          if-no-files-found: warn
+          retention-days: 7
