@@ -37,6 +37,16 @@ import TestHelpers exposing (initModelWithSession)
 -- Fixtures
 
 
+{-| The state a delta actually arrives in since AlayaCore v26: the block's
+window was opened by its empty `AX` start frame. `handleDeltaEvent` appends to
+that window and no longer creates one, so a test that streams into a fresh
+session is streaming into a shape the core never sends.
+-}
+withOpenBlock : AT.Model -> AT.Model
+withOpenBlock m =
+    SE.frameEvent m (frameJson "s1" "AX" (Just "h1") "" Nothing) |> Tuple.first
+
+
 {-| A delta frame as the bridge sends it: `deltaEventDecoder` requires all four
 keys, so a fixture missing one tests the Err branch instead.
 -}
@@ -244,6 +254,7 @@ modelWithLatePlanTarget =
             , isError = False
             , historyId = Just hid
             , media = Nothing
+            , time = ""
             }
     in
     { initModelWithSession
@@ -601,7 +612,7 @@ tests =
                 \_ ->
                     let
                         ( m, _ ) =
-                            SE.deltaEvent initModelWithSession (deltaJson "s1" "Ax" "hello")
+                            SE.deltaEvent (withOpenBlock initModelWithSession) (deltaJson "s1" "Ax" "hello")
 
                         msgs =
                             Dict.get "s1" m.sessions |> Maybe.withDefault session |> .messages
@@ -623,7 +634,7 @@ tests =
                 \_ ->
                     let
                         ( m, actions ) =
-                            SE.deltaEvent (withAtBottom False) (deltaJson "s1" "Ax" "hello")
+                            SE.deltaEvent (withOpenBlock (withAtBottom False)) (deltaJson "s1" "Ax" "hello")
                     in
                     Expect.all
                         [ \_ -> Expect.equal [] actions

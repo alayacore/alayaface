@@ -14,6 +14,22 @@ import Session.ModelConfig as MC
 
 
 -- Delta Event Handler (Ax)
+--
+-- Append-only, and that is the whole of v26's payoff for this path. Before v26
+-- the first `Ax` of a block had to CREATE its window, because nothing authoritative
+-- preceded it — the block opened with its first fragment. Now the block opens with
+-- an empty `AX` (see handleCompleteFrame), so the window always exists by the time
+-- a fragment arrives and there is no "may not exist yet" case to handle.
+--
+-- The two branches this used to have are now one. What the deleted branch cost is
+-- worth stating, because it is the reason the invariant is worth pinning: a
+-- fragment whose start frame never arrived used to open a window on its own, and
+-- now finds no message to update and is dropped without a word. The guarantee is
+-- the core's (agent.go fires OnTextStart/OnReasoningStart when the assembler opens
+-- the block, before the first delta, unconditionally in every mode) and the pin is
+-- exact-match, so a core old enough to omit the start frame cannot be talked into
+-- by this client. `fakecore` derives the start from the same rule, and
+-- HandlersTest pins the sequence.
 
 handleDeltaEvent : SessionState -> DeltaEvent -> SessionState
 handleDeltaEvent s ev =
@@ -29,67 +45,74 @@ handleDeltaEvent s ev =
         -- — not the tag — is what keeps the two from sharing a slot.
         historyKey =
             historyKeyOf ev.contentType ev.historyId
+
+        -- A block whose window the start frame opened has no entry here yet:
+        -- the dict holds accumulated FRAGMENT text, and the window's empty
+        -- content is not a fragment. Missing and empty are the same buffer.
+        newContent =
+            Maybe.withDefault "" (Dict.get historyKey s.historyContents) ++ ev.content
+
+        newHistoryContents =
+            Dict.insert historyKey newContent s.historyContents
+
+        newMsgs =
+            List.map
+                (\m ->
+                    if m.historyId == Just ev.historyId && m.role == role then
+                        { m | content = newContent }
+                    else
+                        m
+                )
+                s.messages
     in
-    case Dict.get historyKey s.historyContents of
-        Just existing ->
-            let
-                newContent =
-                    existing ++ ev.content
-
-                newHistoryContents =
-                    Dict.insert historyKey newContent s.historyContents
-
-                newMsgs =
-                    List.map
-                        (\m ->
-                            if m.historyId == Just ev.historyId && m.role == role then
-                                { m | content = newContent }
-                            else
-                                m
-                        )
-                        s.messages
-            in
-            { s
-                | historyContents = newHistoryContents
-                , messages = newMsgs
-                , sendPending = False
-            }
-
-        Nothing ->
-            let
-                newHistoryContents =
-                    Dict.insert historyKey ev.content s.historyContents
-
-                newMsg =
-                    { id = "hist-" ++ ev.historyId
-                    , role = role
-                    , content = ev.content
-                    , toolId = Nothing
-                    , toolName = Nothing
-                    , isError = False
-                    , historyId = Just ev.historyId
-                    , media = Nothing
-                    }
-
-                newMsgs =
-                    s.messages ++ [ newMsg ]
-            in
-            { s
-                | historyContents = newHistoryContents
-                , messages = newMsgs
-                , sendPending = False
-            }
+    { s
+        | historyContents = newHistoryContents
+        , messages = newMsgs
+        , sendPending = False
+    }
 
 
 -- Frame Event Handler (dispatcher)
 
+{-| The protocol's time for a frame, as RFC3339, or "" when the frame carried
+none. AlayaCore stamps every authoritative frame with the moment the thing it
+opens was born — the `AX` that starts a content block, the `UX` that echoes a
+user message, the `AF` that starts a tool call — and leaves it off the deltas
+and off its own SM notices.
+
+A missing or unparsable value is "" and stays "" all the way to the renderer,
+which draws no stamp for it. That is deliberate and it is the core's rule, not
+a fallback: `applyWireTime` returns without touching the window when the field
+is absent, and a row with no time draws its label alone rather than a clock this
+client invented. Reading a local clock here would put two clocks in one
+transcript — the block's own birth time for model output and the adapter's
+receipt time for everything else — which is exactly the mismatch v26 removed
+from the core's own terminal.
+-}
+frameTime : FrameEvent -> String
+frameTime ev =
+    case ev.json of
+        Just v ->
+            jsonTime v
+
+        Nothing ->
+            ""
+
+
+jsonTime : D.Value -> String
+jsonTime v =
+    D.decodeValue (D.field "time" D.string) v
+        |> Result.toMaybe
+        |> Maybe.withDefault ""
+
+
 handleFrameEvent : SessionState -> FrameEvent -> SessionState
 handleFrameEvent s ev =
     if isUserEchoTag ev.tag then
-        handleUserEchoFrame s ev.contentType ev.historyId ev.content
+        handleUserEchoFrame s ev.contentType ev.historyId ev.content (frameTime ev)
 
     else if ev.tag == "AX" then
-        handleCompleteFrame s ev.contentType ev.historyId ev.content
+        handleCompleteFrame s ev.contentType ev.historyId ev.content (frameTime ev)
 
     else if ev.tag == "SM" then
         case ev.json of
@@ -106,7 +129,7 @@ handleFrameEvent s ev =
 
     else if ev.tag == "AF" then
         case ev.json of
-            Just json -> handleToolCallFrame s json ev.historyId
+            Just json -> handleToolCallFrame s json ev.historyId (jsonTime json)
             Nothing -> s
 
     else if ev.tag == "UF" then
@@ -135,8 +158,8 @@ handleFrameEvent s ev =
 
 -- User Echo Frame
 
-handleUserEchoFrame : SessionState -> Maybe String -> Maybe String -> Maybe String -> SessionState
-handleUserEchoFrame s contentType historyId content =
+handleUserEchoFrame : SessionState -> Maybe String -> Maybe String -> Maybe String -> String -> SessionState
+handleUserEchoFrame s contentType historyId content time =
     let
         mediaType =
             case contentType of
@@ -183,14 +206,14 @@ handleUserEchoFrame s contentType historyId content =
 
                         else
                             { s
-                                | messages = s.messages ++ [ userEchoMessage hid textContent mediaType content ]
+                                | messages = s.messages ++ [ userEchoMessage hid textContent mediaType content time ]
                                 , processedEchoIds = newEchoIds
                                 , sendPending = False
                             }
 
                     Nothing ->
                         { s
-                            | messages = s.messages ++ [ userEchoMessage hid textContent mediaType content ]
+                            | messages = s.messages ++ [ userEchoMessage hid textContent mediaType content time ]
                             , processedEchoIds = newEchoIds
                             , sendPending = False
                         }
@@ -200,8 +223,9 @@ handleUserEchoFrame s contentType historyId content =
 
 
 -- Build a new user message from a user-echo frame.
-userEchoMessage : String -> String -> Maybe MediaType -> Maybe String -> Message
-userEchoMessage hid textContent mediaType content =
+
+userEchoMessage : String -> String -> Maybe MediaType -> Maybe String -> String -> Message
+userEchoMessage hid textContent mediaType content time =
     { id = "user-" ++ hid
     , role = User
     , content = textContent
@@ -209,6 +233,7 @@ userEchoMessage hid textContent mediaType content =
     , toolName = Nothing
     , isError = False
     , historyId = Just hid
+    , time = time
     , media =
         case ( mediaType, content ) of
             ( Just mt, Just c ) ->
@@ -258,77 +283,130 @@ appendToLastUserMessage s contentType textContent mediaType content historyId ne
 
 
 -- Complete Frame (AX)
+--
+-- AlayaCore v26 made this frame do DOUBLE duty, and the frame alone cannot say
+-- which of the two it is: an empty `AX` both OPENS a block (the start frame,
+-- the content-plane counterpart of the `AF` start a tool call opens with) and
+-- CLOSES one (the terminator in delta mode). So the window's own existence
+-- decides: no window for this (kind, history id) yet means the start, an
+-- existing one means the terminator.
+--
+-- A content-bearing `AX` is unchanged and covers the two shapes that carry text
+-- — replay (one `AX` per part, no start and no deltas; `replayContentsToAdapter`
+-- writes `TagAssistantX` only) and `--no-delta` (start, then the close with the
+-- whole text).
+--
+-- Opening here is what lets `handleDeltaEvent` stop creating windows: the
+-- invariant is that a block's window exists before its first fragment, which
+-- agent.go guarantees by firing OnTextStart when the assembler opens the block,
+-- strictly before the first OnTextDelta.
 
-handleCompleteFrame : SessionState -> Maybe String -> Maybe String -> Maybe String -> SessionState
-handleCompleteFrame s contentType historyId content =
+handleCompleteFrame : SessionState -> Maybe String -> Maybe String -> Maybe String -> String -> SessionState
+handleCompleteFrame s contentType historyId content time =
     let
         role =
             if contentType == Just "reasoning" then Reasoning else Assistant
+
+        text =
+            Maybe.withDefault "" content
+
+        -- Does a window already exist for this block? The same test the
+        -- content-bearing arm uses to choose between filling and appending, so
+        -- the start/terminator decision and the fill/append decision cannot
+        -- disagree about what exists.
+        windowExists =
+            case historyId of
+                Just hid ->
+                    List.any (\m -> m.historyId == Just hid && m.role == role) s.messages
+
+                Nothing ->
+                    False
+
+        openWindow =
+            { id = "hist-" ++ Maybe.withDefault "" historyId
+            , role = role
+            , content = ""
+            , toolId = Nothing
+            , toolName = Nothing
+            , isError = False
+            , historyId = historyId
+            , media = Nothing
+            , time = time
+            }
     in
-    case content of
-        Just c ->
-            if String.isEmpty c then
-                { s | sendPending = False }
+    if String.isEmpty text then
+        -- An empty AX: the block's start, or its terminator.
+        if windowExists then
+            { s | sendPending = False }
 
-            else
-                case historyId of
-                    Just hid ->
-                        let
-                            newHistoryContents =
-                                Dict.insert (historyKeyOf (Maybe.withDefault "" contentType) hid) c s.historyContents
+        else
+            case historyId of
+                Just _ ->
+                    { s | messages = s.messages ++ [ openWindow ], sendPending = False }
 
-                            idx =
-                                List.filter (\m -> m.historyId == Just hid && m.role == role) s.messages
-                                    |> List.length
+                Nothing ->
+                    -- No history id means no block to open; a window with no
+                    -- id could never be filled by a delta.
+                    { s | sendPending = False }
 
-                            newMsgs =
-                                if idx > 0 then
-                                    List.map
-                                        (\m ->
-                                            if m.historyId == Just hid && m.role == role then
-                                                { m | content = c }
-                                            else
-                                                m
-                                        )
-                                        s.messages
+    else
+        case historyId of
+            Just hid ->
+                let
+                    newHistoryContents =
+                        Dict.insert (historyKeyOf (Maybe.withDefault "" contentType) hid) text s.historyContents
 
-                                else
-                                    s.messages
-                                        ++ [ { id = "hist-" ++ hid
-                                             , role = role
-                                             , content = c
-                                             , toolId = Nothing
-                                             , toolName = Nothing
-                                             , isError = False
-                                             , historyId = Just hid
-                                             , media = Nothing
-                                             }
-                                           ]
-                        in
-                        { s
-                            | historyContents = newHistoryContents
-                            , messages = newMsgs
-                            , sendPending = False
-                        }
+                    idx =
+                        List.filter (\m -> m.historyId == Just hid && m.role == role) s.messages
+                            |> List.length
 
-                    Nothing ->
-                        { s
-                            | messages = s.messages
-                                ++ [ { id = "msg-" ++ String.fromInt (List.length s.messages)
+                    newMsgs =
+                        if idx > 0 then
+                            List.map
+                                (\m ->
+                                    if m.historyId == Just hid && m.role == role then
+                                        { m | content = text }
+                                    else
+                                        m
+                                )
+                                s.messages
+
+                        else
+                            s.messages
+                                ++ [ { id = "hist-" ++ hid
                                      , role = role
-                                     , content = c
+                                     , content = text
                                      , toolId = Nothing
                                      , toolName = Nothing
                                      , isError = False
-                                     , historyId = Nothing
+                                     , historyId = Just hid
                                      , media = Nothing
+                                     , time = time
                                      }
                                    ]
-                            , sendPending = False
-                        }
+                in
+                { s
+                    | historyContents = newHistoryContents
+                    , messages = newMsgs
+                    , sendPending = False
+                }
 
-        Nothing ->
-            { s | sendPending = False }
+            Nothing ->
+                { s
+                    | messages = s.messages
+                        ++ [ { id = "msg-" ++ String.fromInt (List.length s.messages)
+                             , role = role
+                             , content = text
+                             , toolId = Nothing
+                             , toolName = Nothing
+                             , isError = False
+                             , historyId = Nothing
+                             , media = Nothing
+                             , time = time
+                             }
+                           ]
+                    , sendPending = False
+                }
 
 
 -- System Message Handler
@@ -470,6 +548,7 @@ handleSystemError s data =
             , isError = True
             , historyId = Nothing
             , media = Nothing
+            , time = ""
             }
     in
     { s | messages = s.messages ++ [ msg ] }
@@ -491,6 +570,7 @@ handleSystemNotify s data =
             , isError = False
             , historyId = Nothing
             , media = Nothing
+            , time = ""
             }
     in
     { s | messages = s.messages ++ [ msg ] }
@@ -782,6 +862,7 @@ appendSystemMessage s role text =
             , isError = False
             , historyId = Nothing
             , media = Nothing
+            , time = ""
             }
     in
     { s | messages = s.messages ++ [ newMsg ] }
@@ -827,6 +908,7 @@ appendEndNotice text s =
                          , isError = True
                          , historyId = Nothing
                          , media = Nothing
+                         , time = ""
                          }
                        ]
         }
@@ -845,8 +927,8 @@ appendEndNotice text s =
 -- (name is required by the decoder), so edit_file/write_file arguments
 -- never reached the transcript.
 
-handleToolCallFrame : SessionState -> D.Value -> Maybe String -> SessionState
-handleToolCallFrame s json historyId =
+handleToolCallFrame : SessionState -> D.Value -> Maybe String -> String -> SessionState
+handleToolCallFrame s json historyId time =
     let
         toolId =
             D.decodeValue (D.field "call-id" D.string) json |> Result.toMaybe |> Maybe.withDefault ""
@@ -893,6 +975,7 @@ handleToolCallFrame s json historyId =
                     , isError = False
                     , historyId = historyId
                     , media = Nothing
+                    , time = time
                     }
             in
             { s

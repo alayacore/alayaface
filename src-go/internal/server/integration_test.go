@@ -234,13 +234,24 @@ func TestIntegrationConversationFlow(t *testing.T) {
 		t.Error("echo should carry the history id from the JSON \"id\"")
 	}
 
-	// Streaming deltas: collect everything until the AX terminator.
-	// Expected order (fakecore replies reasoning first, then text deltas,
-	// then empty AX terminators): reasoning, text, text — as tlv-delta
-	// ONLY (never tlv-frame for Ax).
+	// Streaming deltas, and the AX frames that OPEN and CLOSE each block.
+	// v26: a block opens with an empty AX, so the first AX of a stream is no
+	// longer a terminator — it is the reasoning block's start. Collect the whole
+	// first reply (until the reasoning block CLOSES, i.e. its second AX) and
+	// assert on the sequence.
+	// Expected delta order (fakecore replies reasoning first, then text):
+	// reasoning, text, text — as tlv-delta ONLY (never tlv-frame for Ax).
 	var deltas []string
 	var badFrameTags []string
-	at := e.collectUntil(t, "tlv-frame", func(p map[string]any) bool { return p["tag"] == "AX" }, func(typ string, p map[string]any) {
+	var firstTextAX map[string]any
+	reasoningAX := 0
+	at := e.collectUntil(t, "tlv-frame", func(p map[string]any) bool {
+		if p["tag"] != "AX" || p["content_type"] != "reasoning" {
+			return false
+		}
+		reasoningAX++
+		return reasoningAX == 2 // the first opens the block, the second closes it
+	}, func(typ string, p map[string]any) {
 		tag, _ := p["tag"].(string)
 		switch typ {
 		case "tlv-delta":
@@ -248,6 +259,9 @@ func TestIntegrationConversationFlow(t *testing.T) {
 		case "tlv-frame":
 			if tag == "Ax" {
 				badFrameTags = append(badFrameTags, tag)
+			}
+			if tag == "AX" && p["content_type"] == "text" && firstTextAX == nil {
+				firstTextAX = p
 			}
 		}
 	})
@@ -258,17 +272,16 @@ func TestIntegrationConversationFlow(t *testing.T) {
 	if strings.Join(deltas, "|") != strings.Join(want, "|") {
 		t.Errorf("deltas = %v, want %v", deltas, want)
 	}
-	// AX text terminator: tlv-frame with empty content (delta mode).
-	if at["content"] != "" || at["content_type"] != "text" {
-		t.Errorf("AX content = %v/%v, want empty text terminator", at["content"], at["content_type"])
+	// In delta mode EVERY AX carries empty content — the block's start and its
+	// terminator alike. That is the v26 shape: the text travels on Ax, so an AX
+	// that carried text here would mean --no-delta was on.
+	if at["content"] != "" {
+		t.Errorf("reasoning AX content = %v, want empty (start or terminator)", at["content"])
 	}
-
-	// AX reasoning terminator arrives after it.
-	ar := e.waitEvent(t, "tlv-frame", func(p map[string]any) bool {
-		return p["tag"] == "AX" && p["content_type"] == "reasoning"
-	})
-	if ar["content"] != "" {
-		t.Errorf("AX reasoning content = %v, want empty", ar["content"])
+	if firstTextAX == nil {
+		t.Error("no text AX seen in the reply")
+	} else if firstTextAX["content"] != "" {
+		t.Errorf("text AX content = %v, want empty", firstTextAX["content"])
 	}
 
 	// Close: session killed, core-status disconnected, manager emptied.

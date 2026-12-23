@@ -89,6 +89,16 @@ stepFrame token hid content sim =
     }
 
 
+{-| The empty `AX` that OPENS a block (AlayaCore v26): no text, and the frame
+that gives `handleDeltaEvent` the window it appends to. Without it the first
+fragment has nothing to update and the block's text never reaches the
+transcript — which is the whole reason the delta path lost its create branch.
+-}
+stepStart : String -> Sim -> Sim
+stepStart hid sim =
+    stepFrame "AX" (Just hid) (Just "") sim
+
+
 {-| Map a test's content token to the v14 (tag, kind) pair: UX/AX are text,
 the "AXR"/"AxR" markers are assistant reasoning.
 -}
@@ -146,9 +156,10 @@ suite =
                     s0 =
                         newSim
 
-                    -- first delta creates the message with a partial prefix
+                    -- v26: the block OPENS with an empty AX, so the first
+                    -- fragment appends to a window that already exists.
                     s1 =
-                        stepDelta "Ax" "h1" "```json\n{\"ty" s0
+                        stepDelta "Ax" "h1" "```json\n{\"ty" (stepStart "h1" s0)
 
                     s3 =
                         stepDelta "Ax" "h1" "pe\": \"alayaface-plan\", \"name\": \"x\", \"concurrency\": 1, \"tasks\": [{\"id\":\"t1\",\"title\":\"T1\",\"prompt\":\"p\"}]}\n```" s1
@@ -168,7 +179,7 @@ suite =
                             newSim
 
                         s1 =
-                            stepDelta "Ax" "h1" "```json\n{\"type\": \"alayaface-plan\"" s0
+                            stepDelta "Ax" "h1" "```json\n{\"type\": \"alayaface-plan\"" (stepStart "h1" s0)
 
                         s2 =
                             stepFrame "AX" (Just "h1") (Just "") s1
@@ -222,7 +233,8 @@ suite =
             \_ ->
                 let
                     frames =
-                        [ stepDelta "Ax" "h1" "```json\n{\"ty"
+                        [ stepStart "h1"
+                        , stepDelta "Ax" "h1" "```json\n{\"ty"
                         , stepDelta "Ax" "h1" "pe\": \"alayaface-plan\", \"name\": \"x\", \"concurrency\": 1, \"tasks\": [{\"id\":\"t1\",\"title\":\"T1\",\"prompt\":\"p\"}]}\n```"
                         , stepFrame "AX" (Just "h1") (Just "")
                         , stepFrame "AX" (Just "h2") (Just "plain")

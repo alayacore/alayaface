@@ -243,8 +243,12 @@ func decodeLine(line []byte) (*Frame, error) {
 //
 //   - ID is the history id (set only on *output* frames; absent on input and
 //     in the session file).
-//   - Time is the message time (RFC3339): it rides the authoritative frames
-//     and the session file; deltas (ephemeral) and input do not carry it.
+//   - Time is the BLOCK's time (RFC3339, AlayaCore v26): when the core opened
+//     the block this frame belongs to, so one block's opening frame, its
+//     closing frame and its part in the file all carry the same value. It rides
+//     the authoritative frames — which since v26 includes the EMPTY `AX` that
+//     opens a block — and the session file; deltas (ephemeral) and input do not
+//     carry it.
 type ContentMeta struct {
 	ID   string `json:"id,omitempty"`
 	Time string `json:"time,omitempty"`

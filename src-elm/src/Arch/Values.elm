@@ -185,6 +185,7 @@ encodeMessage m =
         , ( "isError", E.bool m.isError )
         , ( "historyId", maybeString m.historyId )
         , ( "media", maybeEncodeList encodeMedia m.media )
+        , ( "time", E.string m.time )
         ]
 
 
@@ -273,17 +274,36 @@ decodeMaybeRun =
     D.nullable D.string
 
 
+{-| `time` is decoded as OPTIONAL and defaults to "".
+
+This encoder's output IS the object key (docs/arch-persistent.md), so adding a
+field moves the hash of every block written from now on — which is fine, blocks
+are immutable and an old version keeps pointing at the objects it was frozen
+with. What is NOT fine is demanding the new field on read: a block frozen before
+`Message.time` existed carries no "time", and a required field would make
+version browsing fail on every session written before this change, with no way
+to see the history that is sitting on disk. Absent means "no frame stamped this
+row", which is exactly what "" means everywhere else.
+-}
 decodeMessage : D.Decoder T.Message
 decodeMessage =
-    D.map8 T.Message
-        (D.field "id" D.string)
-        (D.field "role" decodeRole)
-        (D.field "content" D.string)
-        (D.field "toolId" (D.maybe D.string))
-        (D.field "toolName" (D.maybe D.string))
-        (D.field "isError" D.bool)
-        (D.field "historyId" (D.maybe D.string))
-        (D.field "media" (D.maybe (D.list decodeMedia)))
+    -- elm/json stops at map8, so the first eight fields build a function of the
+    -- ninth and map2 applies it.
+    D.map2 (\build time -> build time)
+        (D.map8
+            (\id role content toolId toolName isError historyId media ->
+                \time -> T.Message id role content toolId toolName isError historyId media time
+            )
+            (D.field "id" D.string)
+            (D.field "role" decodeRole)
+            (D.field "content" D.string)
+            (D.field "toolId" (D.maybe D.string))
+            (D.field "toolName" (D.maybe D.string))
+            (D.field "isError" D.bool)
+            (D.field "historyId" (D.maybe D.string))
+            (D.field "media" (D.maybe (D.list decodeMedia)))
+        )
+        (D.map (Maybe.withDefault "") (D.maybe (D.field "time" D.string)))
 
 
 decodeRole : D.Decoder T.Role

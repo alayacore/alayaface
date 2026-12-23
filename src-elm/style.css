@@ -789,6 +789,26 @@ body {
   min-width: 11em;
 }
 
+/* The row's timestamp — the protocol's time for the block, drawn at the row's
+   right edge, which is where AlayaCore's terminal puts it. `margin-left: auto`
+   claims the flex row's free space, so it stays flush right whatever the label
+   column or the collapsed preview weighs.
+
+   Two adjustments the inherited header styles would otherwise get wrong:
+   `letter-spacing: 0.08em` is sized for the uppercase role label and smears
+   digits, and the fallback faces carry proportional figures, so the stamp would
+   change width as the seconds tick. tabular-nums fixes both.
+
+   No color: it inherits .msg-header's, the same weight as the label. A row no
+   frame stamped carries no element at all (Session.Handlers.frameTime), rather
+   than an empty gap. */
+.msg-time {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
 /* Collapse chevron: always visible — right (>) while collapsed, rotated
    90° clockwise (down, V) while expanded. */
 .msg-chevron {

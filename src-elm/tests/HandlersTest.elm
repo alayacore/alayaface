@@ -6,7 +6,7 @@ import Json.Decode as D
 import Json.Encode as E
 import Test exposing (Test, describe, test)
 import Session.Handlers as H
-import Session.Protocol exposing (FrameEvent)
+import Session.Protocol exposing (DeltaEvent, FrameEvent)
 import Session.Types exposing (SessionState, emptySession)
 
 
@@ -23,6 +23,12 @@ notContains needle hay =
 applyFrame : FrameEvent -> SessionState -> SessionState
 applyFrame ev s =
     H.handleFrameEvent s ev
+
+
+-- A streaming fragment as alayacore sends it on the delta port.
+applyFrameE : DeltaEvent -> SessionState -> SessionState
+applyFrameE ev s =
+    H.handleDeltaEvent s ev
 
 
 frame : String -> D.Value -> FrameEvent
@@ -104,6 +110,28 @@ toolResult id output =
         [ ( "call-id", E.string id )
         , ( "output", output )
         ]
+
+
+-- A content frame carrying the protocol's "time", as alayacore stamps every
+-- authoritative frame. The plain textFrame carries no json, which is the shape
+-- of a frame with NO time — the case the renderer draws no stamp for.
+timedFrame : String -> Maybe String -> String -> String -> FrameEvent
+timedFrame tag hid text time =
+    let
+        base =
+            textFrame tag hid text
+    in
+    { base | json = Just (E.object [ ( "time", E.string time ) ]) }
+
+
+-- A frame event with an explicit history id and json, for the tool plane.
+framed : String -> Maybe String -> D.Value -> FrameEvent
+framed tag hid json =
+    let
+        base =
+            frame tag json
+    in
+    { base | historyId = hid }
 
 
 toolPreview : String -> String -> D.Value
@@ -489,9 +517,9 @@ tests =
                         planJson =
                             "```json\n{\"type\":\"alayaface-plan\",\"schema_version\":1,\"name\":\"P\",\"tasks\":[]}\n```"
 
-                        -- Real alayacore in delta mode: At carries chunks
-                        -- via the DeltaEvent port (accumulated per
-                        -- history id), AT is an empty terminator.
+                        -- Real alayacore in delta mode: the block OPENS with an
+                        -- empty AX (v26), Ax carries the chunks (accumulated per
+                        -- history id), and a final empty AX terminates it.
                         delta v =
                             { sessionId = "s1"
                             , historyId = "4"
@@ -505,6 +533,7 @@ tests =
                                 |> applyFrame (textFrame "UX" (Just "1") "make a plan")
                                 |> applyFrame (textFrame "AX" (Just "2") planJson)
                                 |> applyFrame (textFrame "UX" (Just "3") "[Plan Result] done")
+                                |> applyFrame (textFrame "AX" (Just "4") "")
 
                         s =
                             H.handleDeltaEvent (H.handleDeltaEvent s0 (delta "The plan ")) (delta "finished.")
@@ -514,6 +543,165 @@ tests =
                         , \st -> Expect.equal "The plan finished." (msgContent st)
                         , \st -> Expect.equal True (List.any (\m -> m.content == planJson) st.messages)
                         , \st -> Expect.equal True (List.any (\m -> m.content == "make a plan") st.messages)
+                        ]
+                        s
+            , test "a v26 block is AX(start) → Ax… → AX(close), and only one window results" <|
+                \_ ->
+                    -- The sequence alayacore v26 actually sends, pinned here
+                    -- because handleDeltaEvent no longer creates windows: the
+                    -- start frame is the ONLY thing that opens one, so a stream
+                    -- that skips it loses its text without an error. An empty AX
+                    -- means start-or-terminator and the frame cannot say which,
+                    -- so both halves of that disambiguation are asserted: the
+                    -- first empty AX opens, the second is a no-op.
+                    let
+                        delta v =
+                            { sessionId = "s1"
+                            , historyId = "7"
+                            , content = v
+                            , tag = "Ax"
+                            , contentType = "text"
+                            }
+
+                        streamed =
+                            emptySession "s1"
+                                |> applyFrame (textFrame "AX" (Just "7") "")
+                                |> applyFrameE (delta "Hel")
+                                |> applyFrameE (delta "lo")
+                                |> applyFrame (textFrame "AX" (Just "7") "")
+
+                        -- Reasoning is a block too, and opens the same way.
+                        reasoning =
+                            emptySession "s1"
+                                |> applyFrame (textFrame "AXR" (Just "8") "")
+                                |> applyFrameE
+                                    { sessionId = "s1"
+                                    , historyId = "8"
+                                    , content = "think"
+                                    , tag = "Ax"
+                                    , contentType = "reasoning"
+                                    }
+                                |> applyFrame (textFrame "AXR" (Just "8") "")
+                    in
+                    Expect.all
+                        [ \(first, second) -> Expect.equal 1 (List.length first.messages)
+                        , \(first, second) -> Expect.equal "Hello" (msgContent first)
+                        , \(first, second) -> Expect.equal (Just "7") (msgHistoryId first)
+                        , \(first, second) -> Expect.equal 1 (List.length second.messages)
+                        , \(first, second) -> Expect.equal "think" (msgContent second)
+                        ]
+                        ( streamed, reasoning )
+            , test "--no-delta and replay deliver a whole block in one content-bearing AX" <|
+                \_ ->
+                    -- Neither shape has a start frame carrying text: --no-delta
+                    -- is start(empty) then close(full), replay is one AX(full)
+                    -- with no start and no deltas at all (the core's
+                    -- replayContentsToAdapter writes TagAssistantX only). Both
+                    -- must land the text in exactly one window.
+                    let
+                        noDelta =
+                            emptySession "s1"
+                                |> applyFrame (textFrame "AX" (Just "9") "")
+                                |> applyFrame (textFrame "AX" (Just "9") "the whole answer")
+
+                        replay =
+                            emptySession "s1"
+                                |> applyFrame (textFrame "AX" (Just "9") "the whole answer")
+                    in
+                    Expect.all
+                        [ \(first, second) -> Expect.equal 1 (List.length first.messages)
+                        , \(first, second) -> Expect.equal "the whole answer" (msgContent first)
+                        , \(first, second) -> Expect.equal 1 (List.length second.messages)
+                        , \(first, second) -> Expect.equal "the whole answer" (msgContent second)
+                        ]
+                        ( noDelta, replay )
+            , test "a window takes its time from the frame that opens it" <|
+                \_ ->
+                    -- The stamp is the protocol's, taken once: the opening AX
+                    -- fixes it and the terminator does not move it. This is what
+                    -- v26 exists for — before it the window was born on the first
+                    -- fragment and the closing AX restamped it, so a row's time
+                    -- jumped by the model's time-to-first-token.
+                    let
+                        delta v =
+                            { sessionId = "s1"
+                            , historyId = "4"
+                            , content = v
+                            , tag = "Ax"
+                            , contentType = "text"
+                            }
+
+                        s =
+                            emptySession "s1"
+                                |> applyFrame (timedFrame "AX" (Just "4") "" "2026-09-14T16:32:07+08:00")
+                                |> applyFrameE (delta "Hello")
+                                |> applyFrame (timedFrame "AX" (Just "4") "" "2026-09-14T16:33:00+08:00")
+                    in
+                    Expect.all
+                        [ \st -> Expect.equal 1 (List.length st.messages)
+                        , \st -> Expect.equal "Hello" (msgContent st)
+                        , \st ->
+                            Expect.equal "2026-09-14T16:32:07+08:00"
+                                (st.messages |> List.head |> Maybe.map .time |> Maybe.withDefault "<none>")
+                        ]
+                        s
+            , test "a user echo is stamped from its own UX frame" <|
+                \_ ->
+                    let
+                        s =
+                            emptySession "s1"
+                                |> applyFrame (timedFrame "UX" (Just "1") "make a plan" "2026-09-14T09:00:00+08:00")
+                    in
+                    Expect.equal "2026-09-14T09:00:00+08:00"
+                        (s.messages |> List.head |> Maybe.map .time |> Maybe.withDefault "<none>")
+            , test "a frame with no time leaves the row unstamped rather than inventing one" <|
+                \_ ->
+                    -- The client never reads a clock of its own, which is the
+                    -- core's rule (applyWireTime returns without touching the
+                    -- window). textFrame carries no json: that IS a frame with no
+                    -- time, and "" is what reaches the renderer.
+                    let
+                        s =
+                            emptySession "s1"
+                                |> applyFrame (textFrame "AX" (Just "6") "no stamp here")
+                    in
+                    Expect.equal ""
+                        (s.messages |> List.head |> Maybe.map .time |> Maybe.withDefault "<none>")
+            , test "a tool row keeps the time of the call that opened it, not the result's" <|
+                \_ ->
+                    -- The one case where set-once is not merely defensive: a UF
+                    -- carries its own LATER time (the moment the tool ended), and
+                    -- that belongs to the result part in the record, not to the
+                    -- call's row on screen. Moving the row would make a five-minute
+                    -- command appear to have started five minutes late.
+                    let
+                        s =
+                            emptySession "s1"
+                                |> applyFrame
+                                    (framed "AF" (Just "7")
+                                        (E.object
+                                            [ ( "call-id", E.string "t1" )
+                                            , ( "name", E.string "shell" )
+                                            , ( "time", E.string "2026-09-14T16:32:07+08:00" )
+                                            ]
+                                        )
+                                    )
+                                |> applyFrame
+                                    (framed "UF" (Just "7")
+                                        (E.object
+                                            [ ( "call-id", E.string "t1" )
+                                            , ( "is-error", E.bool False )
+                                            , ( "output", E.list identity [] )
+                                            , ( "time", E.string "2026-09-14T16:37:07+08:00" )
+                                            ]
+                                        )
+                                    )
+                    in
+                    Expect.all
+                        [ \st -> Expect.equal 1 (List.length st.messages)
+                        , \st ->
+                            Expect.equal "2026-09-14T16:32:07+08:00"
+                                (st.messages |> List.head |> Maybe.map .time |> Maybe.withDefault "<none>")
                         ]
                         s
             , test "same role+historyId replaces content in place (idempotent replay), never appends" <|

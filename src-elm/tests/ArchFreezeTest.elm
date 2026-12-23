@@ -18,6 +18,7 @@ msg n =
     , isError = False
     , historyId = Just ("h-" ++ String.fromInt n)
     , media = Nothing
+    , time = ""
     }
 
 

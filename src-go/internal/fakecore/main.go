@@ -232,21 +232,92 @@ func writeSessionState(state string) {
 
 // contentFrame writes a JSON content frame (a UX echo or an AX block) with a
 // history id and a content kind ("text"/"reasoning"). Mirrors alayacore v14.
+//
+// Two writers, because the protocol is not symmetric about the stamp: the
+// AUTHORITATIVE frames (AX, UX) carry "time", the Ax delta does NOT — deltas are
+// ephemeral and the core leaves the field off them. A fake that stamped both
+// would let a test pass against a shape the core never sends, which is the one
+// kind of green worth less than red.
 func contentFrame(tag, id, kind, text string) {
+	contentBody(tag, id, kind, text, "")
+}
+
+// timedContentFrame is contentFrame for the frames that carry the protocol's
+// stamp for the thing they open.
+func timedContentFrame(tag, id, kind, text string) {
+	contentBody(tag, id, kind, text, fakeFrameTime)
+}
+
+func contentBody(tag, id, kind, text, tm string) {
 	body, _ := json.Marshal(wire.ContentData{
-		ContentMeta: wire.ContentMeta{ID: id},
+		ContentMeta: wire.ContentMeta{ID: id, Time: tm},
 		ContentItem: wire.ContentItem{Type: kind, Text: text},
 	})
 	writeFrame(tag, string(body))
 }
 
+// fakeFrameTime is the instant every stamped fakecore frame carries. Fixed
+// rather than now(): the client formats it to "MM/DD HH:MM:SS", so a test that
+// asserted the rendered text would otherwise pass or fail depending on when the
+// suite ran. This is the shape the core's own docs use.
+const fakeFrameTime = "2026-09-14T16:32:07+08:00"
+
 // contentDelta / contentComplete are the streaming and authoritative halves of
-// an assistant content block: Ax carries the fragment, AX terminates it (empty
-// content, like the real core in delta mode). Real alayacore gives every
-// content block a unique id (reasoning and text never share one); the fake
-// mirrors that so the client's per-(type,id) delta accumulation is exercised.
-func contentDelta(id, kind, text string)    { contentFrame("Ax", id, kind, text) }
-func contentComplete(id, kind, text string) { contentFrame("AX", id, kind, text) }
+// an assistant content block. Real alayacore gives every content block a unique
+// id (reasoning and text never share one); the fake mirrors that so the
+// client's per-(type,id) delta accumulation is exercised.
+//
+// AlayaCore v26 gave a block an OPENING frame, and the fake has to have one or
+// the client's delta path is exercised against a shape the core never sends:
+//
+//	delta mode   AX(start, empty) -> Ax... -> AX(close, empty)
+//	complete     AX(start, empty) -> AX(close, full)     (--no-delta)
+//	replay       AX(full)         — one frame, no start, no deltas
+//
+// So contentDelta writes the start itself, on the first fragment of a block and
+// no other time. That is the core's own rule, not a convenience: agent.go fires
+// OnTextStart when the assembler OPENS the block, strictly before the first
+// OnTextDelta, and registers it unconditionally while the delta callbacks sit
+// behind `if !s.NoDelta`. Deriving it here (rather than making every call site
+// remember) is what keeps a future block from shipping without its start.
+//
+// contentComplete stays the RAW writer, because replay needs exactly that: one
+// authoritative frame and nothing else. A caller that means "a live block
+// finished" must say so (see contentBlock); a caller that means "replay this
+// part" calls contentComplete directly.
+func contentDelta(id, kind, text string) {
+	key := kind + ":" + id
+	if !openedBlocks[key] {
+		openedBlocks[key] = true
+		contentStart(id, kind)
+	}
+	contentFrame("Ax", id, kind, text)
+}
+
+// openedBlocks records which (kind, history id) blocks have had their opening AX
+// written, so contentDelta emits it exactly once per block.
+var openedBlocks = map[string]bool{}
+
+// contentStart writes the empty AX that OPENS a content block (AlayaCore v26):
+// the content-plane counterpart of the AF start a tool call already opens with.
+// It carries no text — the fragments follow, or the closing AX carries the text
+// when there were none.
+func contentStart(id, kind string) { timedContentFrame("AX", id, kind, "") }
+
+// contentComplete writes a closing AX with no preceding start: the terminator of
+// a block whose content already rode Ax, or the whole of a REPLAYED part. Use
+// contentBlock for a live block that delivers its text in one frame.
+func contentComplete(id, kind, text string) { timedContentFrame("AX", id, kind, text) }
+
+// contentBlock writes a whole live assistant block in the --no-delta shape: the
+// opening AX, then the closing AX carrying the text. The client creates the
+// window on the start and fills it on the close, so a block that never streams
+// still looks like a block to it.
+func contentBlock(id, kind, text string) {
+	openedBlocks[kind+":"+id] = true
+	contentStart(id, kind)
+	contentComplete(id, kind, text)
+}
 
 // echoUser echoes a staged user content item back on stdout with a fresh
 // history id (one per item, like the real core in v14) and returns that id.
@@ -254,7 +325,7 @@ func echoUser(cd wire.ContentData) string {
 	echoSeq++
 	id := fmt.Sprintf("hist-%d", echoSeq)
 	body, _ := json.Marshal(wire.ContentData{
-		ContentMeta: wire.ContentMeta{ID: id},
+		ContentMeta: wire.ContentMeta{ID: id, Time: fakeFrameTime},
 		ContentItem: cd.ContentItem,
 	})
 	writeFrame(wire.TagUserX, string(body))
@@ -1065,8 +1136,7 @@ func planReply() {
 	}
 	body := strings.Replace(planJSON, `"name": "E2E Demo"`, `"name": "`+name+`"`, 1)
 	pid := nextReplyID()
-	contentComplete(pid, "text", "Here is the plan:\n```json\n"+body+"\n```\nI'll wait for you to create it.")
-	contentComplete(nextReplyID(), "reasoning", "")
+	contentBlock(pid, "text", "Here is the plan:\n```json\n"+body+"\n```\nI'll wait for you to create it.")
 	history = append(history, histMsg{"assistant", "Here is the plan:\n```json\n" + body + "\n```\nI'll wait for you to create it.", pid})
 	// Mark the task complete (in_progress:false) so the frontend leaves
 	// "task running" state (send button back to Send) — without this a
@@ -1261,12 +1331,11 @@ const loadRunPlanJSON = `{
 
 // loadRunPlanReply emits the one-task always-failing plan (triggered by a
 // user prompt containing "load-run-plan"). Mirrors planReply's framing:
-// Ax/AX streaming + history recording + task-done.
+// one authoritative block + history recording + task-done.
 func loadRunPlanReply() {
 	pid := nextReplyID()
 	msg := "Here is the plan:\n```json\n" + loadRunPlanJSON + "\n```\nI'll wait for you to create it."
-	contentComplete(pid, "text", msg)
-	contentComplete(nextReplyID(), "reasoning", "")
+	contentBlock(pid, "text", msg)
 	history = append(history, histMsg{"assistant", msg, pid})
 	writeFrame("SM", taskDoneFrame())
 }

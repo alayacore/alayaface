@@ -63,6 +63,7 @@ planMessage content =
     , isError = False
     , historyId = Nothing
     , media = Nothing
+    , time = ""
     }
 
 

@@ -2141,7 +2141,30 @@ viewMsgHeader session msg collapsed =
 
       else
         Html.text ""
+    , viewMsgTime msg
     ]
+
+
+{-| The row's timestamp, right-aligned at the end of the title row: the same
+stamp AlayaCore's own terminal draws. The formatting lives in
+`Session.Format.formatWireTime` so it is testable; this is only where it lands.
+
+No year, and no timezone conversion — see formatWireTime for both reasons.
+
+Empty means no frame stamped this row, and then NOTHING is drawn rather than a
+clock from here: see `Session.Handlers.frameTime`.
+-}
+viewMsgTime : T.Message -> Html Msg
+viewMsgTime msg =
+    let
+        stamp =
+            F.formatWireTime msg.time
+    in
+    if String.isEmpty stamp then
+        Html.text ""
+
+    else
+        Html.span [ Attr.class "msg-time", Attr.title msg.time ] [ Html.text stamp ]
 
 
 {-| Preview span for the collapsed header. Stays populated even when the

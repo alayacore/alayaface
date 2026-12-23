@@ -162,6 +162,21 @@ roleLabel r =
 
 -- Message
 
+{-| One transcript window.
+
+`time` is the moment the window OPENED, taken from the protocol: the `"time"`
+field of the frame that opened it — the empty `AX` that starts a content block,
+the `AF` that starts a tool call, the `UX` that echoes a user message. It is
+RFC3339 as the frame carried it, and **empty when no frame said otherwise**;
+this client never reads a clock of its own, which is the rule AlayaCore's TUI
+follows (`applyWireTime`: a frame without a time leaves the window's time zero,
+and a row with no time draws no stamp rather than inventing one).
+
+Set ONCE, at creation. A window's later frames never move it: a block's closing
+`AX` carries the same value anyway, and a tool's `UF` carries its own later time
+(the moment the tool ended) which belongs to the result part in the record, not
+to the call's row on screen.
+-}
 type alias Message =
     { id : String
     , role : Role
@@ -171,6 +186,7 @@ type alias Message =
     , isError : Bool
     , historyId : Maybe String
     , media : Maybe (List MediaItem)
+    , time : String
     }
 
 

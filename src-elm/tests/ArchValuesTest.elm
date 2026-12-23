@@ -19,6 +19,7 @@ msg n =
     , isError = False
     , historyId = Just ("h-" ++ String.fromInt n)
     , media = Nothing
+    , time = ""
     }
 
 
@@ -77,6 +78,40 @@ tests =
                 \_ ->
                     D.decodeString V.decodeMessage (E.encode 2 (V.encodeMessage (withMedia (msg 4))))
                         |> Expect.equal (Ok (withMedia (msg 4)))
+            , test "the timestamp survives the roundtrip" <|
+                \_ ->
+                    -- Message.time is new, and it is encoded: a version frozen
+                    -- from now on must be able to draw its rows' stamps.
+                    let
+                        base =
+                            msg 5
+
+                        stamped =
+                            { base | time = "2026-09-14T16:32:07+08:00" }
+                    in
+                    D.decodeString V.decodeMessage (E.encode 2 (V.encodeMessage stamped))
+                        |> Expect.equal (Ok stamped)
+            , test "a block frozen BEFORE time existed still decodes" <|
+                \_ ->
+                    -- The compatibility case that matters. encodeMessage's output
+                    -- IS the object key, so adding a field moves the hash of every
+                    -- block written from now on — harmless, because blocks are
+                    -- immutable and an old version keeps pointing at the objects it
+                    -- was frozen with. What would NOT be harmless is demanding the
+                    -- new field on read: every session written before this change
+                    -- would fail to browse, with the history sitting on disk and no
+                    -- way to reach it. Absent decodes as "" — no frame stamped the
+                    -- row, which is what "" means everywhere else.
+                    let
+                        legacy =
+                            """{"id":"h-1","role":"assistant","content":"old","toolId":null,"toolName":null,"isError":false,"historyId":"1","media":null}"""
+
+                        base =
+                            msg 1
+                    in
+                    D.decodeString V.decodeMessage legacy
+                        |> Expect.equal
+                            (Ok { base | id = "h-1", content = "old", historyId = Just "1", time = "" })
             ]
         , describe "object roundtrips"
             [ test "block" <|

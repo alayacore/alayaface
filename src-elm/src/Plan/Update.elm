@@ -660,6 +660,7 @@ injectPlanErrorIntoSession errs sid model =
                     , isError = True
                     , historyId = Nothing
                     , media = Nothing
+                    , time = ""
                     }
             in
             { model | sessions = Dict.insert sid { s | messages = s.messages ++ [ errMsg ] } model.sessions }

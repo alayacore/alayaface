@@ -51,6 +51,24 @@ import (
 // check in this repo, which is safe only while nothing reads it — the day this
 // client wants the video default, the number will not have moved.
 //
+// v26: a text or reasoning block OPENS with an authoritative `AX` — empty text,
+// carrying its history id, its kind and the moment it opened — and closes with
+// another: the terminator in delta mode, the full text under `--no-delta`. So a
+// block is `AX` (start) → `Ax`… → `AX` (close) with deltas on, `AX` (start,
+// empty) → `AX` (close, full text) under `--no-delta`, and replay is still one
+// `AX` carrying the text. The tag alphabet did not move and neither did any
+// other fact the protocol check covers, which is exactly why this bump needed
+// reading rather than just bumping: an empty `AX` used to mean ONE thing (the
+// terminator) and now means two (start or terminator). This client already treats
+// it as a marker — `Session/Handlers.elm handleCompleteFrame` ignores empty
+// content and takes a content-bearing `AX` as the block's text, keying the window
+// by (kind, history id) — so the start frame is a no-op here and the `--no-delta`
+// answer still lands. What this client does NOT do is read the frame's `time`:
+// its `Message` carries no timestamp, so the window-time correctness v26 buys the
+// core's own terminal has nothing to attach to here. `fakecore` still emits the
+// v25 shape (deltas then an empty terminator), so the new start frame is not
+// exercised by the suite.
+//
 // v25: the `search` built-in tool is GONE — code search is `rg` (or `grep`/
 // `find`) run through the `shell` tool. The built-in set is `read`, `edit`,
 // `write` and `shell`. Nothing else moved: no tag, no state, no command, no
@@ -191,7 +209,7 @@ import (
 //
 // Must stay in sync with src-tauri/src/alayacore.rs::SUPPORTED_MESSAGE_VERSION
 // (AGENTS.md: "two backends must stay symmetric").
-const SupportedMessageVersion = 25
+const SupportedMessageVersion = 26
 
 // SessionHeaderWindow is how far into a session file its frontmatter is
 // searched. The block is eight short scalar lines, so this is generous by

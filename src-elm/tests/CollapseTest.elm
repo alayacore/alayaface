@@ -16,6 +16,7 @@ msg id role =
     , isError = False
     , historyId = Nothing
     , media = Nothing
+    , time = ""
     }
 
 

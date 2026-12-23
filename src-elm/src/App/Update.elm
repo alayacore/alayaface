@@ -303,6 +303,7 @@ appendErrorMsg s text =
                      , isError = True
                      , historyId = Nothing
                      , media = Nothing
+                     , time = ""
                      }
                    ]
     }

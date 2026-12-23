@@ -267,8 +267,11 @@ pub struct ContentMeta {
     /// History id (set only on output frames; absent on input / the file).
     #[serde(skip_serializing_if = "String::is_empty", default)]
     pub id: String,
-    /// Message time, RFC3339. Rides the authoritative frames and the session
-    /// file; deltas (ephemeral) and input do not carry it.
+    /// The BLOCK's time, RFC3339 (AlayaCore v26): when the core opened the
+    /// block this frame belongs to, so one block's opening and closing frames
+    /// carry the same value. Rides the authoritative frames — since v26 that
+    /// includes the EMPTY `AX` that opens a block — and the session file;
+    /// deltas (ephemeral) and input do not carry it.
     #[serde(skip_serializing_if = "String::is_empty", default)]
     pub time: String,
 }
@@ -477,7 +480,7 @@ mod tests {
     }
 
     /// Pins the v14+ content-frame body: kind in "type", history id in "id",
-    /// message time in "time".
+    /// block time in "time".
     #[test]
     fn content_data_roundtrip() {
         let data = ContentData {
