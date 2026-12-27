@@ -5,9 +5,8 @@ module ModelConfigTest exposing (suite)
 AlayaFace writes the entire model list to model.conf, so every key it does
 not carry is a key it deletes from the user's config file. The bug these
 tests pin is silent and destructive: edit one field, Save, and unrelated
-fields — `reasoning-field`, `serial-tool-calls`, `reasoning-0/1/2` —
-disappear, and the symptom is "the REASONING window never appears" or "tool
-calls overlapped again", with no error anywhere.
+fields — `reasoning-field`, `reasoning-0/1/2` — disappear, and the symptom is
+"the REASONING window never appears", with no error anywhere.
 
 Five invariants, none of which held before Session.ModelConfig existed:
 
@@ -46,7 +45,6 @@ fullEntry =
     , "reasoning-field": "reasoning"
     , "reasoning-0": { "thinking": { "type": "disabled" } }
     , "reasoning-2": { "thinking": { "type": "enabled" }, "effort": "max" }
-    , "serial-tool-calls": true
     , "input-modalities": ["text", "image"]
     , "quantization": "awq"
     }"""
@@ -81,8 +79,7 @@ noMediaEntry : T.ModelInfo
 noMediaEntry =
     decodeEntry
         """{ "id": 4, "name": "text-only", "protocol-type": "openai-chat-completions", "base-url": "http://x/v1",
-            "api-key": "k", "model-id": "m", "input-modalities": [],
-            "serial-tool-calls": false }"""
+            "api-key": "k", "model-id": "m", "input-modalities": [] }"""
 
 
 {-| The wire spells "not declared" as `null` (the core's json tag has no
@@ -91,18 +88,16 @@ nullModalitiesEntry : T.ModelInfo
 nullModalitiesEntry =
     decodeEntry
         """{ "id": 5, "name": "undeclared", "protocol-type": "openai-chat-completions", "base-url": "http://x/v1",
-            "api-key": "k", "model-id": "m", "input-modalities": null,
-            "serial-tool-calls": false }"""
+            "api-key": "k", "model-id": "m", "input-modalities": null }"""
 
 
 {-| An entry as an older core / a hand-written model.conf leaves it: only
-the required keys, plus the serial flag AlayaCore always states. -}
+the required keys, plus the two limits an editor usually fills in. -}
 plainEntry : T.ModelInfo
 plainEntry =
     decodeEntry
         """{ "id": 3, "name": "plain", "protocol-type": "openai-chat-completions", "base-url": "http://x/v1",
-            "api-key": "k", "model-id": "m", "context-limit": 8192, "max-tokens": 2048,
-            "serial-tool-calls": false }"""
+            "api-key": "k", "model-id": "m", "context-limit": 8192, "max-tokens": 2048 }"""
 
 
 {-| A fresh draft. Named rather than written `MC.emptyDraft` because Elm's
@@ -182,8 +177,6 @@ suite =
         [ describe "model_list -> item"
             [ test "reasoning-field is decoded" <|
                 \_ -> Expect.equal "reasoning" entry.reasoningField
-            , test "serial-tool-calls is decoded as a bool" <|
-                \_ -> Expect.equal True entry.serialToolCalls
             , test "a reasoning-N block is decoded as provider JSON text" <|
                 \_ ->
                     Expect.equal "{\"thinking\":{\"type\":\"enabled\"},\"effort\":\"max\"}"
@@ -209,9 +202,7 @@ suite =
                 \_ -> Expect.equal [ "quantization" ] (Dict.keys entry.extras)
             ]
         , describe "an entry from before the fields existed (older core, hand-written model.conf)"
-            [ test "no serial-tool-calls means concurrent — AlayaCore's historical behavior" <|
-                \_ -> Expect.equal False minimal.serialToolCalls
-            , test "no reasoning-field means AlayaCore's provider default" <|
+            [ test "no reasoning-field means AlayaCore's provider default" <|
                 \_ -> Expect.equal "" minimal.reasoningField
             , test "no reasoning blocks means unset, and nothing is invented for them on the way out" <|
                 \_ ->
@@ -247,13 +238,6 @@ suite =
                 \_ ->
                     Expect.equal (Just "{\"thinking\":{\"type\":\"disabled\"}}")
                         (stated "reasoning-0" entry)
-            , test "serial-tool-calls is written only when true, as AlayaCore omits a false one" <|
-                \_ ->
-                    Expect.equal
-                        ( Dict.member "serial-tool-calls" (confObject { entry | serialToolCalls = False })
-                        , stated "serial-tool-calls" entry
-                        )
-                        ( False, Just "true" )
             , test "an empty reasoning-N is omitted, which is how a block gets cleared" <|
                 \_ ->
                     { entry | reasoning0 = "" }
@@ -312,10 +296,6 @@ suite =
                 \_ ->
                     Expect.equal (Just "\"reasoning\"")
                         (entry |> rename |> MC.modelFromDraft |> stated "reasoning-field")
-            , test "renaming a model keeps serial-tool-calls" <|
-                \_ ->
-                    Expect.equal (Just "true")
-                        (entry |> rename |> MC.modelFromDraft |> stated "serial-tool-calls")
             , test "renaming a model keeps the provider JSON" <|
                 \_ ->
                     Expect.equal (Just "{\"thinking\":{\"type\":\"enabled\"},\"effort\":\"max\"}")
@@ -328,17 +308,6 @@ suite =
                 \_ ->
                     Expect.equal (Just "\"Renamed\"")
                         (entry |> rename |> MC.modelFromDraft |> stated "name")
-            , test "switching the tool-call mode is what reaches the file" <|
-                \_ ->
-                    entry
-                        |> MC.draftFromModel
-                        |> MC.updateDraftField "serial-tool-calls" "false"
-                        |> MC.modelFromDraft
-                        |> stated "serial-tool-calls"
-                        -- Omitted, which is how AlayaCore writes `false`
-                        -- (`config:"serial-tool-calls,omitempty"`): reading it
-                        -- back as absent is reading it back as false.
-                        |> Expect.equal Nothing
             , test "editing any other field keeps the media declaration" <|
                 \_ ->
                     Expect.equal (Just "[\"text\",\"image\"]")
@@ -379,8 +348,8 @@ suite =
             [ test "it names every field that is set, including the carried key" <|
                 \_ ->
                     Expect.equal
-                        "openai-chat-completions · ctx 163840 · out 8192 · reasoning:reasoning · json 2 · serial tools · media: text,image · +1 more"
-                        (MC.summaryOf { entry | contextLimit = 163840, maxTokens = 8192, serialToolCalls = True })
+                        "openai-chat-completions · ctx 163840 · out 8192 · reasoning:reasoning · json 2 · media: text,image · +1 more"
+                        (MC.summaryOf { entry | contextLimit = 163840, maxTokens = 8192 })
             , test "a plain entry says only its protocol" <|
                 \_ -> Expect.equal "openai-chat-completions · ctx 8192 · out 2048" (MC.summaryOf plainEntry)
             , test "a declared-empty model reads \"no media\", not the same as undeclared" <|
@@ -402,7 +371,6 @@ suite =
                                 , reasoning0 = ""
                                 , reasoning1 = ""
                                 , reasoning2 = ""
-                                , serialToolCalls = False
                                 , inputModalities = ""
                             }
                         )
@@ -610,12 +578,6 @@ suite =
                             |> MC.updateDraftField "input-modalities" "null"
                             |> MC.modelFromDraft
                             |> .inputModalities
-                        )
-            , test "the tool-call mode accepts only what its control offers" <|
-                \_ ->
-                    Expect.equal [ "serial-tool-calls" ]
-                        (MC.draftProblems { clean | serialToolCalls = "maybe" }
-                            |> List.map Tuple.first
                         )
             ]
         ]

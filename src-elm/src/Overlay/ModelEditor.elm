@@ -5,8 +5,8 @@ module Overlay.ModelEditor exposing (view)
 Nothing here names a model.conf field: the controls come from
 `Session.ModelConfig.fields`, which is also what decodes and encodes them.
 A field can therefore not be displayed while being dropped on save, or be
-saved while being invisible — the pairing that let `reasoning-field`,
-`serial-tool-calls` and `reasoning-0/1/2` vanish from a user's model.conf.
+saved while being invisible — the pairing that let `reasoning-field` and
+`reasoning-0/1/2` vanish from a user's model.conf.
 `ModelConfigTest` pins the two ends together.
 
 Drafts whose values the codec cannot express (unparsable `reasoning-N`

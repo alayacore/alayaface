@@ -4,8 +4,7 @@
 // Why this exists as its own suite: the model editor writes the whole file and
 // AlayaCore reads it back, so a field the client does not carry is a field
 // deleted from the user's config file. Losing `reasoning-field` reads as "the
-// REASONING window never appears" and losing `serial-tool-calls: true` as
-// "tool calls overlapped again" — with no error anywhere. Three things are
+// REASONING window never appears" — with no error anywhere. Three things are
 // asserted here, in order:
 //
 //   1. the editor presents a control for every field, prefilled from what
@@ -112,7 +111,7 @@ async function editModel(id) {
     if (!row) throw new Error("no model row " + rowId);
     [...row.querySelectorAll("button")].find((b) => b.textContent.trim() === "Edit").click();
   }, id);
-  await waitFor(() => page.evaluate(() => !!document.querySelector("#model-editor-serial-tool-calls-default")), 15000, "model editor form");
+  await waitFor(() => page.evaluate(() => !!document.querySelector("#model-editor-input-modalities-default")), 15000, "model editor form");
 }
 
 // Save is disabled iff a field reports a problem.
@@ -226,7 +225,6 @@ async function main() {
     "reasoning-0": "",
     "reasoning-1": '{"thinking":{"type":"enabled"}}',
     "reasoning-2": '{"thinking":{"type":"enabled"},"effort":"max"}',
-    "serial-tool-calls": "true",
     "input-modalities": '["text"]',
   };
   for (const [key, want] of Object.entries(expected)) {
@@ -241,7 +239,7 @@ async function main() {
     throw new Error(`editor shows ${labels.length} fields, want ${Object.keys(expected).length}`);
   }
 
-  // Thirteen fields need to scroll, and Save must stay reachable while doing so.
+  // Twelve fields need to scroll, and Save must stay reachable while doing so.
   const layout = await page.evaluate(() => {
     const f = document.querySelector(".me-fields");
     const a = document.querySelector(".me-actions");
@@ -324,8 +322,6 @@ async function main() {
   // Edit the visible fields; everything else must survive untouched.
   await setField("name", "renamed-vllm");
   await setField("reasoning-field", "reasoning_content");
-  await page.select(fieldId("serial-tool-calls"), "false");
-  await waitFor(() => page.evaluate(() => document.querySelector("#model-editor-serial-tool-calls-default").value === "false"), 10000, "serial select to read false");
   await clickButton("Save");
   await waitFor(() => page.evaluate(() => !document.querySelector("#model-editor-name-default")), 10000, "editor to return to the list after Save");
 
@@ -359,10 +355,6 @@ async function main() {
 
   const check = (cond, msg) => { if (!cond) throw new Error(msg); };
   check(edited["reasoning-field"] === "reasoning_content", "edited reasoning-field lost");
-  // AlayaCore's own writer omits a false serial-tool-calls (omitempty), and
-  // absent reads back as false — so the assertion is "not written as true",
-  // not "written as false".
-  check(edited["serial-tool-calls"] === undefined, "serial-tool-calls was not omitted when false");
   check(edited["reasoning-1"] && edited["reasoning-1"].thinking.type === "disabled", "fixed reasoning-1 lost");
   check(edited["reasoning-2"] && edited["reasoning-2"].effort === "max", "untouched reasoning-2 lost");
   check(edited["context-limit"] === 16384 && edited["max-tokens"] === 4096, "untouched numeric limits lost");
@@ -370,7 +362,6 @@ async function main() {
     Array.isArray(edited["input-modalities"]) && edited["input-modalities"].join() === "text",
     "the modelled key input-modalities was deleted by the edit: " + JSON.stringify(edited["input-modalities"]),
   );
-  check(untouched["serial-tool-calls"] === undefined, "serial-tool-calls not omitted for the untouched entry");
   // The distinction the field exists for: [] is a DECLARATION. Dropping the
   // line would read back as "not declared", i.e. every medium allowed — a
   // silent widening caused by an edit to a different entry.

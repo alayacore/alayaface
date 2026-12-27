@@ -176,12 +176,12 @@ for you:
   `system_prompt`) — edit via **Preset Manager** → Edit → Settings.
 - The **model editor** shows every `model.conf` field AlayaCore knows —
   `name`, `protocol-type`, `base-url`, `api-key`, `model-id`,
-  `context-limit`, `max-tokens`, `reasoning-field`, the per-level
-  `reasoning-0/1/2` provider JSON, and `serial-tool-calls` — because the
-  editor writes the whole file: a field it did not carry would be deleted
-  from your `model.conf` on the next save. Keys newer than this
-  build are carried through untouched rather than dropped
-  (`src-elm/src/Session/ModelConfig.elm`, checked by `make check-schema`).
+  `context-limit`, `max-tokens`, `reasoning-field` and the per-level
+  `reasoning-0/1/2` provider JSON — because the editor writes the whole file:
+  a field it did not carry would be deleted from your `model.conf` on the next
+  save. Keys newer than this build are carried through untouched rather than
+  dropped (`src-elm/src/Session/ModelConfig.elm`, checked by
+  `make check-schema`).
   The four fields AlayaCore *requires* (`protocol-type`, `base-url`,
   `api-key`, `model-id`) cannot be saved empty for the same reason: a model missing one
   is skipped at load and then reads as absent, and the error only arrives after

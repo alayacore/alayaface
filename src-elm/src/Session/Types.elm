@@ -413,7 +413,6 @@ type alias ModelInfo =
     , reasoning0 : String
     , reasoning1 : String
     , reasoning2 : String
-    , serialToolCalls : Bool
       -- The declaration as JSON array text (`["text","image"]`), because that
       -- is what model.conf holds and what the editor edits. "" is AlayaCore's
       -- "not declared" (the wire sends null, the file holds no line); "[]" is
@@ -442,7 +441,6 @@ type alias ModelDraft =
     , reasoning0 : String
     , reasoning1 : String
     , reasoning2 : String
-    , serialToolCalls : String
     , inputModalities : String
     , extras : Dict String String
     }

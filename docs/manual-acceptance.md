@@ -143,7 +143,7 @@
 - [ ] Simple/Complex show a "built-in" tag with NO Rename and NO Delete button; copies (e.g. Simple-copy) have both
 - [ ] `rename_preset` / `delete_preset` on Simple or Complex are rejected by the backend even without the UI
 - [ ] Each seed preset's Settings editor shows a System prompt (the plan contract) which reaches the session as `--system`
-- [ ] Preset Models editor → Edit shows a control for **every** `model.conf` field (incl. `reasoning-field`, `reasoning-0/1/2`, `serial-tool-calls`); saving one edit leaves the others intact — the editor writes the whole file, so a dropped field is a deleted line
+- [ ] Preset Models editor → Edit shows a control for **every** `model.conf` field (incl. `reasoning-field`, `reasoning-0/1/2`); saving one edit leaves the others intact — the editor writes the whole file, so a dropped field is a deleted line
 - [ ] Preset Models editor: typing broken JSON into a `reasoning_N` block names the field and disables Save (it must not be dropped silently)
 - [ ] Preset Models editor: clearing **Base URL** or **Model Name** disables Save, and the message says the entry would be dropped from `model.conf` — this is not tidiness: AlayaCore skips an entry that fails validation and then rewrites the file from the survivors, so the model is gone before any error reaches you. Restore the value → Save works again
 - [ ] …but clearing **Name** does NOT block Save (AlayaCore does not require it). Save a nameless model and its row shows its `model-id` instead of going blank — the list must never render two indistinguishable empty rows

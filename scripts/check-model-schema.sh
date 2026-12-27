@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # AlayaFace has to know every model.conf field, because it WRITES the whole
 # file and AlayaCore reads it back: a field AlayaFace does not carry is a
-# field it silently DELETES from the user's config file. `reasoning_field`,
-# `serial_tool_calls` and `reasoning_0/1/2` were each lost that way.
+# field it silently DELETES from the user's config file. `reasoning-field`
+# and `reasoning-0/1/2` were each lost that way.
 #
 # The schema lives in exactly one place — src-elm/src/Session/ModelConfig.elm,
 # which drives the decoder, the model.conf writer and the editor form. This

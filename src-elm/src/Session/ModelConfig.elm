@@ -217,13 +217,6 @@ fields =
         "Same, at level Deep."
         .reasoning2
         (\v d -> { d | reasoning2 = v })
-    , choice "serial-tool-calls" "Tool Calls"
-        "Serial is for models and servers with no notion of parallel tool calls. For an OpenAI endpoint it also asks the server not to parallelize."
-        [ ( "false", "Concurrent (default)" )
-        , ( "true", "Serial — one at a time, in order" )
-        ]
-        .serialToolCalls
-        (\v d -> { d | serialToolCalls = v })
     , modalities "input-modalities" "Input Modalities" "[\"text\",\"image\"]"
         ("Media this model accepts, as a JSON array from "
             ++ String.join ", " modalityVocabulary
@@ -282,10 +275,10 @@ modalities key label placeholderText hint get set =
 
 
 {-| A `choice` whose key AlayaCore requires. Separate from `choice` because the
-two facts are independent: `serial-tool-calls` is a control that can never hold
-an empty value AND is optional in `model.conf` (absent = false), so "the control
-cannot be blank" must not be read as "the core requires it" — that
-conflation would refuse saves the core accepts.
+two facts are independent: a choice control can never hold an empty value, and
+the key can still be optional in `model.conf` — "the control cannot be blank"
+must not be read as "the core requires it", which would refuse saves the core
+accepts. `protocol-type` is one `validateModel` does require.
 
 The naming is load-bearing, not stylistic: `scripts/check-model-schema.sh`
 treats any helper in `fields` whose name begins with `required` as the client
@@ -334,7 +327,6 @@ emptyDraft =
     , reasoning0 = ""
     , reasoning1 = ""
     , reasoning2 = ""
-    , serialToolCalls = "false"
     , inputModalities = ""
     , extras = Dict.empty
     }
@@ -357,7 +349,6 @@ draftFromModel m =
     , reasoning0 = m.reasoning0
     , reasoning1 = m.reasoning1
     , reasoning2 = m.reasoning2
-    , serialToolCalls = boolText m.serialToolCalls
     , inputModalities = m.inputModalities
     , extras = m.extras
     }
@@ -377,26 +368,9 @@ modelFromDraft d =
     , reasoning0 = canonicalJson d.reasoning0
     , reasoning1 = canonicalJson d.reasoning1
     , reasoning2 = canonicalJson d.reasoning2
-    , serialToolCalls = textBool d.serialToolCalls
     , inputModalities = canonicalModalities d.inputModalities
     , extras = d.extras
     }
-
-
-boolText : Bool -> String
-boolText value =
-    if value then
-        "true"
-
-    else
-        "false"
-
-
-{-| Draft text -> Bool. Anything other than the exact "true" the Choice
-control writes is false, which is AlayaCore's own absent-value default. -}
-textBool : String -> Bool
-textBool text =
-    String.trim text == "true"
 
 
 numberOrZero : String -> Int
@@ -670,9 +644,9 @@ displayOf m =
 
 {-| One-line digest of what an entry is configured to do, for the model
 list rows. Every field the row shows is one the editor can set, so a user
-can see at a glance which entries use a non-default reasoning key or run
-their tool calls serially, or declare no media at all, without opening
-a form for every entry to find out.
+can see at a glance which entries use a non-default reasoning key, or
+declare no media at all, without opening a form for every entry to find
+out.
 
 Deliberately excludes `api_key` (a summary rendered in a list is not a
 place for secrets) and the raw blocks' contents (too long) — it counts
@@ -702,11 +676,6 @@ summaryOf m =
 
         n ->
             Just ("json " ++ String.fromInt n)
-    , if m.serialToolCalls then
-        Just "serial tools"
-
-      else
-        Nothing
     , modalitiesDigest m.inputModalities
     , if Dict.isEmpty m.extras then
         Nothing
@@ -743,8 +712,7 @@ modalitiesDigest text =
 
 Absent optional keys take AlayaCore's zero values, which is what every
 model.conf written before them means: numbers 0, `reasoning-field` ""
-(whose provider default is `reasoning_content`), `serial-tool-calls` false
-(concurrent execution).
+(whose provider default is `reasoning_content`).
 -}
 modelInfoDecoder : D.Decoder ModelInfo
 modelInfoDecoder =
@@ -761,7 +729,6 @@ modelInfoDecoder =
         |> andMap (jsonBlock "reasoning-0")
         |> andMap (jsonBlock "reasoning-1")
         |> andMap (jsonBlock "reasoning-2")
-        |> andMap (optional D.bool False "serial-tool-calls")
         |> andMap modalitiesDecoder
         |> andMap extrasDecoder
 
@@ -877,7 +844,6 @@ omits (`omitempty`), so an unchanged entry round-trips byte for byte:
   * `context-limit` / `max-tokens` when 0 (0 is the documented default);
   * an empty `reasoning-N`, which is also how the user clears one;
   * `reasoning-field` when empty (the provider default);
-  * `serial-tool-calls` when false;
   * `input-modalities` when UNDECLARED — but an empty declaration (`[]`) IS
     written, because `omitempty` upstream cannot express it and dropping the
     line would turn "takes no media" into "not declared".
@@ -906,12 +872,6 @@ encodeModel m =
 
                 else
                     [ Conf.stringLine "reasoning-field" m.reasoningField ]
-               )
-            ++ (if m.serialToolCalls then
-                    [ "serial-tool-calls: true" ]
-
-                else
-                    []
                )
             -- `input-modalities` is written only when DECLARED, and `[]` is a
             -- declaration: AlayaCore reads a missing line as "not declared, the

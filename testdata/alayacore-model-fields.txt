@@ -16,4 +16,3 @@ reasoning-0
 reasoning-1
 reasoning-2
 reasoning-field
-serial-tool-calls

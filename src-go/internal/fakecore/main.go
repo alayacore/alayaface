@@ -637,14 +637,14 @@ func smModelList() {
 	// Full ModelInfo shape, mirroring real alayacore's protocol.ModelInfo
 	// field for field: id, name, protocol-type, base-url, api-key,
 	// model-id, context-limit, max-tokens, reasoning-field,
-	// reasoning-0/1/2, serial-tool-calls, input-modalities.
+	// reasoning-0/1/2, input-modalities.
 	//
 	// Two details of the real payload are reproduced on purpose, because
 	// AlayaFace rewrites model.conf from what it reads here:
-	//   - serial-tool-calls and input-modalities have no omitempty upstream,
-	//     so they are ALWAYS present, and fakecore always sends them too;
-	//     `input-modalities` is null for "not declared" and [] for "declared,
-	//     no media", two settings that must not collapse into one;
+	//   - input-modalities has no omitempty upstream, so it is ALWAYS
+	//     present, and fakecore always sends it too; it is null for "not
+	//     declared" and [] for "declared, no media", two settings that must
+	//     not collapse into one;
 	//   - the other optional fields appear only when set, so the client's
 	//     "absent means the provider default" path stays covered.
 	//
@@ -669,7 +669,7 @@ func smModelList() {
 			}
 		}
 		payload := fmt.Sprintf(
-			`{"type":"model-list","data":{"models":[{"id":1,"name":%q,"protocol-type":"openai-chat-completions","base-url":%q,"api-key":"","model-id":%q,"context-limit":262144,"max-tokens":0,"serial-tool-calls":false}]}}`,
+			`{"type":"model-list","data":{"models":[{"id":1,"name":%q,"protocol-type":"openai-chat-completions","base-url":%q,"api-key":"","model-id":%q,"context-limit":262144,"max-tokens":0}]}}`,
 			name, llmURL, llmModel,
 		)
 		writeFrame("SM", payload)
@@ -677,12 +677,12 @@ func smModelList() {
 	}
 	payload := `{"type":"model-list","data":{"models":[` +
 		// A plain entry: no optional field set, so the editor must show
-		// AlayaCore's defaults (reasoning_content, concurrent tool calls).
-		`{"id":1,"name":"fake-model-1","protocol-type":"openai-chat-completions","base-url":"http://localhost:11434/v1","api-key":"fake","model-id":"model-1","context-limit":8192,"max-tokens":2048,"input-modalities":[],"serial-tool-calls":false},` +
+		// AlayaCore's defaults (an empty reasoning-field, which reads as
+		// the provider's `reasoning_content`).
+		`{"id":1,"name":"fake-model-1","protocol-type":"openai-chat-completions","base-url":"http://localhost:11434/v1","api-key":"fake","model-id":"model-1","context-limit":8192,"max-tokens":2048,"input-modalities":[]},` +
 		// An entry configured the way a vLLM endpoint is: reasoning under
-		// the other key, per-level provider JSON, tool calls that must run
-		// one at a time.
-		`{"id":2,"name":"fake-model-2","protocol-type":"openai-chat-completions","base-url":"http://localhost:11434/v1","api-key":"fake","model-id":"model-2","context-limit":16384,"max-tokens":4096,"reasoning-field":"reasoning","reasoning-1":{"thinking":{"type":"enabled"}},"reasoning-2":{"thinking":{"type":"enabled"},"effort":"max"},"serial-tool-calls":true,` +
+		// the other key, per-level provider JSON.
+		`{"id":2,"name":"fake-model-2","protocol-type":"openai-chat-completions","base-url":"http://localhost:11434/v1","api-key":"fake","model-id":"model-2","context-limit":16384,"max-tokens":4096,"reasoning-field":"reasoning","reasoning-1":{"thinking":{"type":"enabled"}},"reasoning-2":{"thinking":{"type":"enabled"},"effort":"max"},` +
 		// A media declaration, which must come back out unchanged on the
 		// other side of an edit+save — and [] on fake-model-1 must not turn
 		// into an absent line.

@@ -109,7 +109,7 @@ import (
 // five class prefixes; and the tool names (`read-file`, `execute-command`, …).
 // In configuration: model.conf's keys (`protocol-type`, `base-url`, `api-key`,
 // `model-id`, `context-limit`, `max-tokens`, `reasoning-0/1/2`,
-// `reasoning-field`, `serial-tool-calls`, `input-modalities`), runtime.conf's
+// `reasoning-field`, `input-modalities`), runtime.conf's
 // (`active-model`, `active-theme`) and the session frontmatter
 // (`created-at`, `updated-at`, `active-model`, `message-version`,
 // `reasoning-level`, `context-tokens`). Two VALUES moved too, because the state
