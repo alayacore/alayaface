@@ -207,8 +207,9 @@ import (
 // unless this backend reads it — see the disconnect path in reader.go for
 // what reaches the user.
 //
-// Must stay in sync with src-tauri/src/alayacore.rs::SUPPORTED_MESSAGE_VERSION
-// (AGENTS.md: "two backends must stay symmetric").
+// Must stay in sync with src-tauri/src/alayacore.rs::SUPPORTED_MESSAGE_VERSION:
+// the two backends are one contract, and no check compares this number across
+// them.
 const SupportedMessageVersion = 26
 
 // SessionHeaderWindow is how far into a session file its frontmatter is

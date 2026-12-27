@@ -8,7 +8,8 @@
 //! # The backends are storage, not schema
 //!
 //! `sync_ui_config` REPLACES the file. That is precisely the `model.conf` trap
-//! written up in AGENTS.md: a struct that models the schema silently drops every
+//! (`src-elm/src/Session/ModelConfig.elm`): a struct that models the schema
+//! silently drops every
 //! field it does not know, and the loss surfaces two hops away as "my window
 //! came back without its size". So neither backend models the document.
 //! `get_ui_config` hands back the stored JSON and `sync_ui_config` writes the

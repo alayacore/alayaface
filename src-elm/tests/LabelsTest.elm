@@ -467,8 +467,8 @@ dirJson id label =
 {-| The context `autoNameOnFirstPrompt` asks for. Every test uses the session
 `TestHelpers` already put on the board ("s1"), so the record is built from the
 case rather than reached for out of the model — the caller (the dispatcher) is
-the one that resolves those facts, and this module passes what it resolved
-(AGENTS.md's rule for these modules).
+the one that resolves those facts, and this module passes what it resolved —
+the shape every extracted module here uses (`App/Presets.elm`, `App/AsrConfig.elm`).
 -}
 autoPrompt : String -> { sessionsDir : String, sessionId : String, prompt : String, isNodeSession : Bool }
 autoPrompt text =

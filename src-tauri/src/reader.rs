@@ -89,8 +89,9 @@ pub fn spawn_stdout_reader(
                         // usable", and EOF is what decides that. Close waits on
                         // the child actually exiting (Rust `try_wait`, Go
                         // `Connected()`), and moving that earlier on one side
-                        // only would be exactly the behavioral drift AGENTS.md
-                        // warns about.
+                        // only would make the two backends behave differently,
+                        // and scripts/check-backend-parity.sh compares their
+                        // command NAMES — it would not see this.
                         announced = true;
                         let _ = app.emit("core-status", StatusEvent {
                             session_id: sid.clone(),

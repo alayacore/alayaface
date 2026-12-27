@@ -53,8 +53,8 @@ never reads the former directly, and the gate that keeps it that way is
 ## What this fold does NOT solve
 
 `sync_ui_config` replaces the file, and two clients on one HOME (the Go server
-is reachable over SSH/LAN, and AGENTS.md's `clientId` exists precisely because
-tabs coexist) each write the WHOLE document they believe in. So the last write
+is reachable over SSH/LAN, and `transport.js`'s `clientId` exists precisely
+because tabs coexist) each write the WHOLE document they believe in. So the last write
 wins and the other tab's rects are lost — no merge, no per-window patch, no
 lock. That is inherited from SD15's "geometry only, one document" choice, not
 overlooked: merging two boards' window positions would need a notion of which
@@ -68,7 +68,8 @@ has to satisfy, and `UiConfig`'s top-level `extras` are the escape hatch.
 
 `uiExtras`: `sync_ui_config` replaces the file, so a top-level key this build
 does not model has to travel back out untouched, or an older AlayaFace deletes a
-newer one's work — the `model.conf` hazard AGENTS.md records twice. Per-window
+newer one's work — the `model.conf` hazard (`Session/ModelConfig.elm`).
+Per-window
 keys cannot be carried (see `App/UiConfig`'s header), which is why a new per-
 window field is a schema change in this module and not an accident waiting to
 happen.

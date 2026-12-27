@@ -372,7 +372,7 @@ absorbSuite =
                 -- race). A client that never saw the file must not replace it
                 -- with a document built from an empty store — that is how a
                 -- transient error becomes permanent data loss, the exact shape
-                -- of the `model.conf` hazard AGENTS.md records.
+                -- of the `model.conf` hazard (`Session/ModelConfig.elm`).
                 let
                     unread =
                         bareBoard [ ( "s1", 300, 400 ) ] initModelWithSession

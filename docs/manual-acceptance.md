@@ -9,7 +9,7 @@
 > Usage: when a desktop environment + a model API key (or a local .gguf) is
 > available, smoke-test each item below and tick it off. Anything you learn on
 > the way that changes code belongs in the commit message of that change —
-> `docs/archive/` is history, not a scratchpad (see AGENTS.md → Docs map).
+> `docs/archive/` is history, not a scratchpad.
 >
 > What this checklist is FOR: behaviour that automation cannot see — Tauri's
 > real window lifecycle, graceful-shutdown ordering, disk timing, and whether

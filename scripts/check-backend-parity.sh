@@ -373,9 +373,9 @@ expect_same "ASR default models" "$tmp/models_rust" "$tmp/models_go"
 # `serde_json::to_string`). So a key the Elm encoder omits is not merely unseen,
 # it is written back as the struct's zero value: a user's stored value is gone.
 # `AsrConfigTest.elm` pins the client's own key list, which catches the client
-# dropping a key it knows — nothing caught the BACKENDS adding one, which is the
-# drift AGENTS.md describes as "the third copy moves by hand: all three
-# together, or none". This makes it mechanical.
+# dropping a key it knows — nothing caught the BACKENDS adding one, and the
+# three copies (Rust struct, Go struct, Elm encoder) move by hand: all three
+# together, or none. This makes it mechanical.
 #
 # Extracted from the encoder/structs only, never from a whole file: the same key
 # strings appear in decoders, tests and comments, and a file-wide grep stays

@@ -43,7 +43,7 @@ a reply that parsed — see the note on `decodeReply`.
 
 == Shape
 
-Pure by the rule in AGENTS.md: it never imports `App.Types`, so `Model`'s
+Pure by construction: it never imports `App.Types`, so `Model`'s
 `asrConfig` / `asrConfigEditor` fields may be typed by this module without a
 cycle. Effects are returned as `Action` data, and `App.Update` is the only place
 that turns one into a port call.

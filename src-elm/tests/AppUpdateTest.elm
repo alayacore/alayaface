@@ -18,7 +18,7 @@ import Arch.Values as AV
 
 
 {-| Inbound backend events whose JSON does not match the decoder are the
-AGENTS.md "app looks alive, tracking is dead" case: the old arms returned
+the "app looks alive, tracking is dead" case: the old arms returned
 `( model, Cmd.none )`, discarding the reason. They now report through
 Ports.logWarn. Pinned here: the model must stay untouched (a malformed event
 must not half-apply) and the arm must produce a command (the diagnostic)

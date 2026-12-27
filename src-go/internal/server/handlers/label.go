@@ -19,8 +19,8 @@ import (
 //
 // Same rule as ui.conf: the CLIENT owns the schema (`Session/Labels.elm`), so
 // nothing here decodes the label into a struct and writes the struct back —
-// that is the AGENTS.md trap where an unmodelled field is silently deleted on
-// the next save. What IS policed is the structure that protects the file: the
+// the trap `model.conf` documents in src-elm/src/Session/ModelConfig.elm: an
+// unmodelled field is silently deleted on the next save. What IS policed is the structure that protects the file: the
 // id must be one path component, the target must be a real top-level session,
 // and `label` must be a string within `dirs.MaxLabelChars`.
 //

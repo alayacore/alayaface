@@ -23,7 +23,8 @@ func TestListSessionDirsCarriesLabel(t *testing.T) {
 		}
 		sessions := filepath.Join(dirs.AlayafaceDir(), "sessions")
 		// Chinese in a test string is the sanctioned exception: this is the
-		// fixture proving a non-ASCII name survives the listing (AGENTS.md).
+		// fixture proving a non-ASCII name survives the listing — Chinese in a
+		// test string is the point here, not a violation of anything.
 		cases := []struct {
 			id   string
 			body string // "" = write no label file at all

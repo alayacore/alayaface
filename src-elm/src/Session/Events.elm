@@ -75,8 +75,7 @@ applies the same `Session.Handlers` transform, deliberately with no effects and 
 plan counting (history replay is suppressed by `planReplaySessions` rather than
 re-derived). It lives here beside the live path because the two drifting apart —
 a frame handled one way when it arrives and another when it happened to be
-buffered — is a bug that only shows up in a race, which is the class of defect
-`AGENTS.md` records the B-series learning for.
+buffered — is a bug that only shows up in a race.
 -}
 
 import Dict exposing (Dict)
@@ -134,8 +133,7 @@ type Action
 {-| Why a malformed inbound event is reported instead of discarded.
 
 A frame that fails to decode used to return `( model, Cmd.none )`: the transcript
-stopped updating while the window still looked alive, which is the
-"infrastructure half-worked" case `AGENTS.md` opens with. The label names the
+stopped updating while the window still looked alive. The label names the
 port that broke, and `D.errorToString` carries the reason.
 -}
 decodeWarning : String -> D.Error -> String

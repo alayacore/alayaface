@@ -26,7 +26,7 @@ module Session.Labels exposing
 
 `sync_session_label` REPLACES the file, so a field this module does not model is
 a field deleted from the user's file on the next save. That is the `model.conf`
-trap AGENTS.md records, and it is why `App/UiConfig.elm` and
+trap (`Session/ModelConfig.elm`), and it is why `App/UiConfig.elm` and
 `App/AsrConfig.elm` exist for their documents. There is deliberately **no
 `extras` carry-out here**: `asr.conf` has none either, and for the same reason —
 every implementation agrees on exactly these three keys, so a key one build does
@@ -39,7 +39,7 @@ not know is a bug to catch in a test, not data to smuggle through a `Dict`.
 making); this module is the document. The split is forced, not stylistic:
 `App.Types.Model` has a `sessionLabels : Dict String Label` field, so
 `App.Types` imports this module and this module can never import `App.Types`
-back (AGENTS.md's cycle rule — the same one that made F3 into two modules).
+back — the same cycle that made F3 into two modules.
 
 ## What is NOT stored
 

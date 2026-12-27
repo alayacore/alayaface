@@ -98,10 +98,9 @@ check-protocol:
 check-css:
 	node scripts/check-css-parse.mjs
 
-# Run Go backend test suites (-race: the backends are concurrent by design —
-# session readers, the hub, graceful close — and AGENTS.md requires -race
-# before every commit; CI passes it too, so the target must not be the one
-# place that silently skips it)
+# Run Go backend test suites. -race is not optional: the backends are
+# concurrent by design (session readers, the hub, graceful close), CI runs it
+# too, so this target must not be the one place that silently skips it.
 test-go:
 	cd $(SRC_GO) && $(GO) vet ./... && $(GO) test ./... -race
 

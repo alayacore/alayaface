@@ -70,8 +70,9 @@ written by the **client**, read by the **backends**.
 | **SD-G4** | The home is **not** `session.spawn.json`. | Tempting — it is already per-session, already read by `list_session_dirs` (`dirs::read_spawn_args(&path).preset`), already has a shared fixture. But the **backend owns that file**: it writes it at create and at fork, and `resume_session` re-applies it as the capability envelope. A file the user edits must not be a file the spawn path overwrites. |
 | **SD-G5** | The file is named for its **document**, not for one field of it, and the schema is owned by one client module (`src-elm/src/Session/Labels.elm`) in the *schema owner* shape (like `App/UiConfig.elm`, `App/AsrConfig.elm`, `Session/ModelConfig.elm`). | The name is `session.label.json` because the document *is* the label: `{ v, label, auto }`. A future note/tags/pinned field is a **different document** (different write trigger, different lifetime), not a new key here — which is the test that keeps a per-session file from becoming a second `settings.conf`. `v` lets a newer reader tell an older shape from a corrupt one; a newer file through an older backend still reads (extra keys ignored on read, and the client's whole-document write is its own). |
 | **SD-G5b** | The feature has **two** client modules: `Session/Labels.elm` owns the document (types, decode/encode, `normalise`, `autoFromPrompt`, `usableText` — pure, no `App.Types`), and `App/Labels.elm` is the model-aware policy (fold the listing, decide when to write, `withLabelSave`). The Model's map value is the **name string**, not the document. | The shape is F3's (`App/UiConfig` + `App/UiLayout`) and the reason is ordinary: the policy needs `Model` (`sessionLabels`, `planNodeSessions`) and the document codec must be testable without one. **A correction, stated because this document's first draft got it wrong:** it claimed the split was FORCED by the cycle rule "once `Model` has a `Label` field". G1 found no reader for the flag in the model — the listing answers with a name, and SD-G8's guard is "an entry exists", not "the entry is user-chosen" — so `sessionLabels : Dict String String` and the cycle rule does not bite. Keeping `auto` in the map would have been a field nothing reads (the zombie state F4.1 deleted). The split survives because it is the right one, not because a compiler demanded it. |
-| **SD-G6** | Labels reach the client through the **typed `list_session_dirs` RPC**, which grows a `label` field — not through `fs_read_file_text`, and not through `Plan/MetaScan`'s startup walk. | The fs ports are shared traffic routed by reqId (AGENTS.md "Routing: tagged fs ports"), and the scan reads **one file at a time**, so N labels = N more serialised round trips and a second queue in a machine that already has four. The RPC already iterates every top-level session dir and already parses a JSON file per dir. One call, one payload, no new routing hazard. |
-| **SD-G7** | `OpenSessionManager` is currently the only caller of `listSessionDirs`. A **startup fetch** is added. | Without it the title bar knows no label for a session restored from disk, and the feature would name sessions only in the screen the user is least likely to be looking at. The fetch is untagged and fire-once per request, which the AGENTS.md routing note already classifies as safe (`sessionDirsResult` is in that list). |
+| **SD-G6** | Labels reach the client through the **typed `list_session_dirs` RPC**, which grows a `label` field — not through `fs_read_file_text`, and not through `Plan/MetaScan`'s startup walk. | The fs ports are shared traffic routed by reqId (`Plan/MetaScan.allocReqId` and
+`Plan/Update`'s `nextFsReq` share one counter), and the scan reads **one file at a time**, so N labels = N more serialised round trips and a second queue in a machine that already has four. The RPC already iterates every top-level session dir and already parses a JSON file per dir. One call, one payload, no new routing hazard. |
+| **SD-G7** | `OpenSessionManager` is currently the only caller of `listSessionDirs`. A **startup fetch** is added. | Without it the title bar knows no label for a session restored from disk, and the feature would name sessions only in the screen the user is least likely to be looking at. The fetch is untagged and fire-once per request, which is the shape `sessionDirsResult` / `fsHomeDirResult` already have: untagged but fired once, so there is no second asker to misroute it to. |
 | **SD-G8** ⚑1 | The label is **auto-derived from the first prompt** and persisted then, unless a label already exists. `auto: true` marks it as machine-derived; any user edit sets `auto: false` and nothing in the client ever writes over `auto: false`. | Without this the feature ships empty: nobody renames 30 existing sessions by hand. The first user message is already in the client's hands at send time, so the derivation costs one small write per session, once. Old sessions keep the hex/id fallback until they are named — stated plainly so nobody is surprised, and see "Later" for the backfill idea. |
 | **SD-G9** | Reader is **lenient and drops**, never clamps: a `session.label.json` that is absent, unparseable, missing `label`, empty-after-trim, or longer than `maxLabelChars` yields *no label*, and the fallback chain decides what to show. It returns `label` **verbatim** — trimming decides *presence* only, never the bytes shown. | The same rule `App/UiConfig.elm` states for a bad rect ("not clamped into range: inventing a value would put something on screen that nobody ever had") and the same one `dirs.ReadSpawnArgs` already applies ("a missing or corrupt file is best-effort → defaults"). For a name there is no salvage worth guessing at, and a guessed name is a lie about the user's conversation. The verbatim half follows from INV-G2: normalisation is the writer's job, and a reader that repairs values is a second writer with a different idea of the name. |
 | **SD-G10** ⚑2 | `maxLabelChars = 120` **characters**, and it is the **one duplicated number** — it joins `scripts/check-backend-parity.sh`'s `check_scalar` list across Rust (`MAX_LABEL_CHARS`) / Go (`MaxLabelChars`) and, in G1, Elm. | The backends need it to enforce SD-G9 while reading. That makes it the fourth triplicated constant in the repo (with `DEFAULT_UI_CONF_VERSION`, `MAX_STORED_WINDOWS`, `DEFAULT_RECURSION_LIMIT`) and the parity script already has the exact mechanism. Nothing about *display* shares this number (SD-G13): it is a storage rule only, so no presentation constant can drift into it. **The unit is characters, not bytes** — `chars().count()` / `utf8.RuneCountInString` — because a 120-hanzi label is 360 bytes, and a backend that measured bytes would drop names the other keeps. `label_cases.json` has that case precisely so the divergence cannot hide. |
@@ -140,10 +141,9 @@ dumb-pipe handler like the `get/sync` pairs `ui.conf`, `asr.conf` and
 > `{path, content, createParents}`). So a failed name write would be attributed to
 > whatever else had last used the port — today its `FsWriteResult` arm clears the
 > ACTIVE PLAN WINDOW's `saving` flag and pushes the error into `setPlanErrors`.
-> That is the class of defect AGENTS.md's "Routing: tagged fs ports" section and
-> `docs/arch-persistent.md`'s "an `object_get` reply cannot be routed to its
-> asker" note exist to prevent, and G2 (which must show a rename failure in the
-> manager) would have shipped straight into it.
+> That is the class of defect `docs/arch-persistent.md`'s "an `object_get` reply
+> cannot be routed to its asker" note exists to prevent, and G2 (which must show
+> a rename failure in the manager) would have shipped straight into it.
 
 A failed rename write surfaces in `sessionManagerError` (the manager's existing error
 row). A failed auto-label write is logged and **not** shown: a name is not worth
@@ -330,9 +330,9 @@ own.** G0 touches no Elm; if you find yourself editing `src-elm/src` during G0, 
 4. **A reply that cannot be attributed is a bug already filed** (SD-G16).
    `onFsWriteResult` carries `{ok, error}` and nothing else, so a name write
    riding that port would have had its failure blamed on the plan that saved
-   last. AGENTS.md's "an `object_get` reply cannot be routed to its asker" is the
-   same defect from the other end; the design was re-read at implementation time
-   and the sentence in it was wrong.
+   last. `docs/arch-persistent.md`'s "an `object_get` reply cannot be routed to
+   its asker" is the same defect from the other end; the design was re-read at
+   implementation time and the sentence in it was wrong.
 5. **Proved on disk, not in a model.** `ALAYAFACE_KEEP_ARTIFACTS=1 node
    chain-diag.mjs`, then a filesystem look: the top-level session directory holds
    `session.label.json` = `{"v":1,"label":"Create a demo plan for
@@ -481,14 +481,15 @@ own.** G0 touches no Elm; if you find yourself editing `src-elm/src` during G0, 
       paragraph, in sync, and the Known Limitations row about old unnamed sessions
       (there is no such section in the READMEs — the row went into
       `manual-acceptance.md`'s Known Limitations, which is where that list lives).
-- [x] `AGENTS.md`: this document joins the tracked-design table; the config-file
-      paragraph gains `session.label.json` (it is **client-owned, whole-file replaced**
-      — the fourth member of the replace group, and the one with no `extras` carry for
-      per-document keys, like `asr.conf`).
+- [x] The config-file rule is stated where the file is written: `Session/Labels.elm`
+      says the document is
+      **client-owned and whole-file replaced** — the fourth member of the replace
+      group, and the one with no `extras` carry for per-document keys, like
+      `asr.conf`.
 - [ ] Fold the phase record into `docs/archive/TODO-g-series.md` only if this file
       becomes pure history; otherwise the checklists stay ticked here.
 
-## Verification (every phase, from AGENTS.md)
+## Verification (every phase; the same list `make` and CI run)
 
 ```bash
 make test-go

@@ -18,9 +18,9 @@ import (
 // # The backends are storage, not schema
 //
 // SyncUiConfig REPLACES the file, so a backend that decoded it into a struct
-// would drop every key it does not model — the model.conf trap in AGENTS.md,
-// where an unmodelled field is silently deleted on the next save and the
-// symptom shows up two hops away. Neither backend models the document: the
+// would drop every key it does not model — the trap `model.conf` documents in
+// src-elm/src/Session/ModelConfig.elm: an unmodelled field is silently deleted
+// on the next save, and the symptom shows up two hops away. Neither backend models the document: the
 // stored JSON is handed back as-is and the incoming JSON is written as-is.
 // The schema lives in exactly one module: src-elm/src/App/UiConfig.elm.
 //

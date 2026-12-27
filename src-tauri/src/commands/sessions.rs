@@ -681,8 +681,8 @@ mod tests {
             let rt = tokio::runtime::Runtime::new().unwrap();
             rt.block_on(async {
                 let sessions = dirs::alayaface_dir().join("sessions");
-                // Chinese here is the sanctioned exception: this IS the
-                // fixture that proves a non-ASCII name round-trips (AGENTS.md).
+                // Chinese here is deliberate: this IS the fixture that proves a
+                // non-ASCII name round-trips.
                 let cases: [(&str, Option<&str>); 3] = [
                     ("named-sess", Some("{\"v\":1,\"label\":\"重构 parser\",\"auto\":false}")),
                     ("broken-sess", Some("not json")),

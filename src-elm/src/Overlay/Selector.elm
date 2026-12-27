@@ -19,8 +19,8 @@ import Html.Events as Ev
 import Icons
 import Json.Decode as D
 -- `filterItems` is imported rather than restated: this file had a private copy
--- byte-identical to `Session.Selector`'s, which is the second-model-of-the-screen
--- defect AGENTS.md forbids for geometry, applied to a list rule.
+-- byte-identical to `Session.Selector`'s: a second model of the screen, the
+-- defect `App/Windows.elm`'s one-geometry rule forbids, applied to a list rule.
 import Session.Selector exposing (Page(..), filterItems)
 
 

@@ -8,7 +8,7 @@
     "It pins STRUCTURE ONLY. The backends deliberately do not model the layout",
     "schema — sync_ui_config replaces the file, so a backend that deserialised it",
     "into a struct would silently delete any key it has never heard of, which is",
-    "the model.conf trap in AGENTS.md. The schema lives in",
+    "the model.conf trap (src-elm/src/Session/ModelConfig.elm). The schema lives in",
     "src-elm/src/App/UiConfig.elm; 'input' here is the document, 'accept' whether",
     "sync_ui_config may write it."
   ],

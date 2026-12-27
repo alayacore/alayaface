@@ -129,8 +129,8 @@ One-way push (server → client), message format:
 > bytes — atomically and 0600, because the file can hold the only copy of an API
 > key — then apply them with `model-load`. `mcp.conf` follows the same shape
 > (`App/McpConfig.encode`), read back verbatim for the editor. The `AlayaCore` `model.conf` schema still lives in exactly one
-> place, the client's `src-elm/src/Session/ModelConfig.elm` (see `AGENTS.md`;
-> guarded by `make check-schema`). Adding a model field to AlayaCore therefore
+> place, the client's `src-elm/src/Session/ModelConfig.elm` (guarded by
+> `make check-schema`). Adding a model field to AlayaCore therefore
 > needs no backend change and DOES need a ModelConfig one, or the field is
 > deleted from `model.conf` on the next save. That check has two axes now:
 > the key set, and which keys `validateModel` requires — an empty required

@@ -16,12 +16,11 @@ window's rect, the canvas pan/zoom, and which window was solo.
 
 ## Why this module owns the whole schema
 
-`sync_ui_config` REPLACES the file. AGENTS.md records what happens when the
-schema is spread out or incomplete: a field the writer does not model is silently
-DELETED from the user's file on the next save, and the symptom surfaces two hops
-away ("the REASONING window never appears"). `model.conf` bit this project three
-times that way. So the field list, the decoder and the encoder live here and
-nowhere else.
+`sync_ui_config` REPLACES the file, so a field the writer does not model is
+silently DELETED from the user's file on the next save, and the symptom surfaces
+two hops away ("the REASONING window never appears"). `model.conf`
+(`Session/ModelConfig.elm`) bit this project three times that way. So the field
+list, the decoder and the encoder live here and nowhere else.
 
 ## Why the backends own none of it
 

@@ -451,9 +451,9 @@ port longPressMenuOpened : () -> Cmd msg
 
 {-| Outbound diagnostic channel for failures the UI has no surface for.
 
-AGENTS.md's first debugging rule exists because a swallowed decode failure
-leaves the app looking operational while tracking is dead — the user sees a
-normal window, the console sees nothing. Every place that used to be
+This port exists because a swallowed decode failure leaves the app looking
+operational while tracking is dead — the user sees a normal window, the console
+sees nothing. Every place that used to be
 `Err _ -> ( model, Cmd.none )` on an INBOUND backend event should report
 through here instead: no dialog, no state change, just a line the developer
 (seeeing user included) can actually find. Remote/webview users can screenshot

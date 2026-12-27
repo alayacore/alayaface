@@ -35,8 +35,8 @@ Two more facts are worth knowing before editing:
     that already exists ("Preset already exists"), which is what `nextCopyName`
     proposes a free one to avoid.
 
-Pure by the rule in AGENTS.md: `App.Types` types two of its `Model` fields with
-these types, so importing `App.Types` back would be a cycle. Effects leave as
+Pure by construction: `App.Types` types two of its `Model` fields with these
+types, so importing `App.Types` back would be a cycle. Effects leave as
 `Action` data; `App.Update`'s `applyPresetAction` is the only mapper to ports.
 -}
 

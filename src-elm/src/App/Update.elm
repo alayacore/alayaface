@@ -1007,7 +1007,8 @@ isLastMessage msgId s =
 {-| Application message dispatcher. Feature logic lives in the focused
 modules this wires together (Plan/Update, App/Windows, Session/Handlers,
 App/Pointer…); keep new feature state in its own module rather than growing
-this case expression — see AGENTS.md "Architecture".
+this case expression: a module that owns its state and returns data is testable,
+and one more arm in here is not.
 -}
 
 -- ─── File-picker op glue (Session/FilePicker) ─────────────────────

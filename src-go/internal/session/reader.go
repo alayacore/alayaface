@@ -113,8 +113,9 @@ func (s *Session) startReader(h *hub.Hub, cache *ModelCache) {
 				// backend's `connected` means "the pipe is usable", and EOF is
 				// what decides that. Close waits on the child actually exiting
 				// (Rust `try_wait`, Go `Connected()`), and moving that earlier
-				// on one side only would be exactly the behavioral drift
-				// AGENTS.md warns about.
+				// on one side only would make the two backends behave
+				// differently, and scripts/check-backend-parity.sh compares
+				// their command NAMES — it would not see this.
 				announced = true
 				s.announce(h, SessionClosedMessage)
 			}

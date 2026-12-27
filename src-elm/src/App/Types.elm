@@ -128,7 +128,8 @@ type alias Model =
     -- Top-level keys a NEWER client wrote that this build does not model.
     -- `sync_ui_config` replaces the file, so carrying them back out is what
     -- stops an old AlayaFace from deleting a new one's field (the `model.conf`
-    -- hazard, AGENTS.md). Per-window keys are NOT carried — see UiConfig.
+    -- hazard, `Session/ModelConfig.elm`). Per-window keys are NOT carried —
+    -- see UiConfig.
     , uiExtras : Dict String E.Value
     -- Generation number for the ONE timer F3 allows (SD16): a wheel-zoom burst
     -- has no natural end, so each tick schedules a single idle flush and bumps

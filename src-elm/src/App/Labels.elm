@@ -26,7 +26,7 @@ the half that reads `Model`. Two modules rather than one is the same split F3 ma
 into `App/UiConfig` + `App/UiLayout` — and the same rule that forced it applies
 here if the Model ever grows a field whose type comes from the document module:
 `App.Types` would then import that module, which could never import `App.Types`
-back (AGENTS.md's cycle rule). Today the Model carries just the NAME (see
+back. Today the Model carries just the NAME (see
 `App.Types.sessionLabels` for why), so the split is a choice; it is the choice the
 repo already made, which is the point of making it.
 

@@ -551,8 +551,7 @@ tests =
 
         -- The difference between a dropped frame and a silently swallowed
         -- protocol change is one console line, and the app looks alive either
-        -- way (AGENTS.md rule #1). So: it must say so, and it must not
-        -- half-apply.
+        -- way. So: it must say so, and it must not half-apply.
         , describe "a frame that will not decode"
             [ test "deltaEvent leaves the model untouched and warns exactly once" <|
                 \_ ->
