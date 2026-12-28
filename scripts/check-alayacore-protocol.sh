@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Five facts about AlayaCore's wire protocol are duplicated inside AlayaFace, and
+# Seven facts about AlayaCore's wire protocol are duplicated inside AlayaFace, and
 # every one of them goes stale silently when the core moves:
 #
 #   1. message_version   — the number this adapter pins and the core announces.
@@ -53,11 +53,27 @@
 #   * otherwise (CI): compare against those fixtures — what the last such run
 #     left behind.
 #
-# When it goes red after an AlayaCore change, the fix is the six things the
+#   7. the built-in tool
+#       name vocabulary — the names the core REGISTERS (`tools.BuiltinTools`),
+#                       which `Session.ToolView` dispatches its per-tool
+#                       rendering on. The core has renamed these twice (v24 made
+#                       them bare verbs, v25 retired `search` outright), and
+#                       nothing compared the two lists: an arm the core no longer
+#                       registers is a rendering that can never run, and a tool
+#                       the core adds falls through to the JSON fallback, so the
+#                       diff view, the terminal block and the path header are
+#                       silently lost for it. The same names also reach the user
+#                       through `settings.conf`'s `builtin_tools` and a plan
+#                       node's `tasks[].tools`, where a stale one is not a
+#                       degraded render but a FATAL startup error — the core
+#                       refuses to start on `unknown built-in tool(s)`.
+#
+# When it goes red after an AlayaCore change, the fix is the seven things the
 # list above names: bump both message_version constants, add the tag to both wire
 # modules, decide where the new state is read (or record why not), mirror the
 # command name, add the modality to `Session.ModelConfig.modalityVocabulary`,
-# and add the protocol type to `Session.ModelConfig.protocolVocabulary`.
+# add the protocol type to `Session.ModelConfig.protocolVocabulary`, and add or
+# drop the arm in `Session.ToolView.viewToolInput`.
 set -euo pipefail
 
 # Every comparison in this script is a SORTED comparison, and `sort` without a
@@ -103,6 +119,7 @@ FIX_STATES="$FIXDIR/alayacore-session-states.txt"
 FIX_COMMANDS="$FIXDIR/alayacore-commands.txt"
 FIX_MODALITIES="$FIXDIR/alayacore-input-modalities.txt"
 FIX_PROTOCOL_TYPES="$FIXDIR/alayacore-protocol-types.txt"
+FIX_TOOLS="$FIXDIR/alayacore-builtin-tools.txt"
 
 R_CORE="$REPO/src-tauri/src/alayacore.rs"
 G_CORE="$REPO/src-go/internal/core/core.go"
@@ -117,6 +134,9 @@ C_KINDS="$CORE/internal/protocol/kinds.go"
 # The content kinds' VALUES live in the wire package; protocol.go aliases them
 # (TypeImage = wire.KindImage), so resolving one takes two files, not one.
 C_MEDIA="$CORE/internal/wire/media.go"
+# The built-in tool REGISTRY — the authority for the names a session can run, and
+# therefore for the names this client renders per tool (section 7).
+C_TOOLS="$CORE/internal/tools/tools.go"
 MC="$REPO/src-elm/src/Session/ModelConfig.elm"
 # The one client module that reads a CO's `name` and decides what to write for it
 # (section 4b). Named rather than globbed over the client: a second module that
@@ -124,6 +144,10 @@ MC="$REPO/src-elm/src/Session/ModelConfig.elm"
 # check covers the sites a reader can enumerate, not every file that contains
 # the word "name".
 C_HANDLERS="$REPO/src-elm/src/Session/Handlers.elm"
+# The one module that renders a tool call differently per tool NAME (section 7).
+# Named for the same reason as C_HANDLERS: the check covers the dispatch a reader
+# can enumerate, not every file that happens to mention a tool.
+C_TOOLVIEW="$REPO/src-elm/src/Session/ToolView.elm"
 
 fail=0
 
@@ -353,6 +377,36 @@ face_protocol_types() {
     grep -oE "\"($NAME_RE)\"" | tr -d '"' || true
 }
 
+# The names the core REGISTERS as built-in tools — `tools.BuiltinTools`, in the
+# registry's own order. Sorted here because dispatch is a set lookup, not a
+# sequence: the client matches a call's name against its arms, so reordering the
+# registry changes nothing a reader can see. (`--builtin-tools` takes the same
+# words, and the core rejects one it does not register, which is why this list is
+# worth comparing at all.)
+core_builtin_tools() {
+  [[ -f "$C_TOOLS" ]] || return 1
+  local names
+  names=$(sed -n '/^var BuiltinTools = \[\]ToolRegistration{/,/^}/p' "$C_TOOLS" |
+    grep -oE "Name: +\"($NAME_RE)\"" | sed -E "s/.*\"($NAME_RE)\"/\1/" || true)
+  [[ -n "$names" ]] || return 1
+  printf '%s\n' "$names" | sort -u
+}
+
+# The tool names this client renders differently, i.e. the case arms of
+# viewToolInput — the same anchoring section 4b uses for renderCommandResult:
+# from the definition to the next top-level declaration, then only a quoted name
+# followed by `->`. That leaves out the `_ ->` fallback arm, which is not a tool
+# name, and the keys the views read out of the arguments.
+#
+# Deliberately LOOSER than $NAME_RE, for the same reason as 4b's: a stale arm is
+# the finding, not a broken extractor, so an underscore in it must still be
+# collected and named rather than dropped by the pattern.
+face_builtin_tools() {
+  awk '/^viewToolInput/{f=1;next} f&&/^[^ \t]/{exit} f' "$C_TOOLVIEW" |
+    sed -nE 's/^[[:space:]]*"([a-z][a-z0-9_-]*)"[[:space:]]*->.*/\1/p' |
+    sort -u || true
+}
+
 # Production source, with the test code removed. Rust's tests live in the same
 # file (below `#[cfg(test)]`), and they quote things production never does — a
 # test session id of "s1" would otherwise read as a command name here. Go's
@@ -447,9 +501,10 @@ if EXPECT_VERSION=$(core_version 2>/dev/null) && [[ -n "${EXPECT_VERSION:-}" ]];
   mapfile -t EXPECT_COMMANDS < <(core_commands)
   mapfile -t EXPECT_MODALITIES < <(core_modalities)
   mapfile -t EXPECT_PROTOCOL_TYPES < <(core_protocol_types)
+  mapfile -t EXPECT_TOOLS < <(core_builtin_tools)
 else
   echo "AlayaCore not found ($C_WIRE) — checking against the fixtures in $FIXDIR" >&2
-  for f in "$FIX_VERSION" "$FIX_TAGS" "$FIX_STATES" "$FIX_COMMANDS" "$FIX_MODALITIES" "$FIX_PROTOCOL_TYPES"; do
+  for f in "$FIX_VERSION" "$FIX_TAGS" "$FIX_STATES" "$FIX_COMMANDS" "$FIX_MODALITIES" "$FIX_PROTOCOL_TYPES" "$FIX_TOOLS"; do
     [[ -f "$f" ]] || { echo "✗ no fixture at $f — run this script with AlayaCore checked out" >&2; exit 1; }
   done
   REGEN=0
@@ -477,6 +532,8 @@ else
   mapfile -t EXPECT_COMMANDS < <(grep -v '^[[:space:]]*#' "$FIX_COMMANDS" | grep -v '^[[:space:]]*$' | sort -u)
   mapfile -t EXPECT_MODALITIES < <(grep -v '^[[:space:]]*#' "$FIX_MODALITIES" | grep -v '^[[:space:]]*$' | sort -u)
   mapfile -t EXPECT_PROTOCOL_TYPES < <(grep -v '^[[:space:]]*#' "$FIX_PROTOCOL_TYPES" | grep -v '^[[:space:]]*$')
+  # Axis 7 is a SET like the other four: sorted on read, for the same reason.
+  mapfile -t EXPECT_TOOLS < <(grep -v '^[[:space:]]*#' "$FIX_TOOLS" | grep -v '^[[:space:]]*$' | sort -u)
 fi
 
 [[ -n "$EXPECT_VERSION" ]] || { echo "✗ no message_version found in $C_STATE" >&2; exit 1; }
@@ -489,6 +546,11 @@ require_min "input modality" "${#EXPECT_MODALITIES[@]}" 3 || exit 1
 # reported as broken, and the comparison against the fixture catches a
 # partial extraction.
 require_min "protocol type" "${#EXPECT_PROTOCOL_TYPES[@]}" 2 || exit 1
+# Four was the registry's size through v24 and v25 (search retired in v25 took it
+# from five to four). The floor stays at three so an extractor that finds nothing
+# is reported as broken rather than as agreement, and the fixture comparison
+# catches a partial extraction.
+require_min "built-in tool" "${#EXPECT_TOOLS[@]}" 3 || exit 1
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -670,6 +732,41 @@ if ! diff -q "$tmp/protocol_types_core" "$tmp/protocol_types_face" >/dev/null; t
   fail=1
 fi
 
+# 7. every built-in tool the core registers must have a rendering arm, and every
+#    arm must be a tool the core registers. Both directions are drift, and they
+#    cost different things:
+#
+#      a tool with no arm  → the call still RUNS, but viewToolInput falls through
+#                            to the JSON fallback, so the diff view, the terminal
+#                            block and the path header are silently lost for it.
+#                            Nothing errors; the transcript just gets worse.
+#      an arm for a tool the core does not register → dead code: a rendering that
+#                            can never run, left behind by a rename that touched
+#                            one side. This is 4b's shape exactly.
+#
+#    The names are also what a user types into settings.conf's `builtin_tools`
+#    and a plan node's `tasks[].tools`, where the core is not forgiving at all:
+#    DefaultTools returns `unknown built-in tool(s): …` and Setup turns that into
+#    a refusal to start. So a stale name here is worth a red check even though a
+#    missing ARM alone would only degrade the render.
+face_builtin_tools > "$tmp/tools_face"
+require_min "rendering arm (this repo)" "$(wc -l < "$tmp/tools_face")" 3 || fail=1
+printf '%s\n' "${EXPECT_TOOLS[@]}" > "$tmp/tools_core"
+require_sorted "the core's built-in tool list" "$tmp/tools_core"
+require_sorted "this repo's rendering-arm list" "$tmp/tools_face"
+if ! diff -q "$tmp/tools_core" "$tmp/tools_face" >/dev/null; then
+  echo "✗ the built-in tool vocabulary differs from AlayaCore's tools.BuiltinTools"
+  echo "  the core registers, Session.ToolView has no arm for: $(comm -23 "$tmp/tools_core" "$tmp/tools_face" | tr '\n' ' ')"
+  echo "  Session.ToolView renders, the core does not register: $(comm -13 "$tmp/tools_core" "$tmp/tools_face" | tr '\n' ' ')"
+  echo "  The first loses that tool's dedicated rendering to the JSON fallback; the second"
+  echo "  is an arm that can never run. Both also mean a user copying the name into"
+  echo "  settings.conf builtin_tools (or a plan node's tools) gets a core that REFUSES"
+  echo "  TO START: unknown built-in tool(s). The core renamed these twice — v24 made"
+  echo "  them bare verbs, v25 retired search — and neither rename was visible here."
+  echo "  Fix viewToolInput in $C_TOOLVIEW to match the registry."
+  fail=1
+fi
+
 # ─── Refresh the fixtures when the core was the authority ───────────
 #
 # Written unconditionally on a live-core run (not only on drift), so the
@@ -715,10 +812,15 @@ if (( REGEN )); then
       "protocol/protocol.go (ProtocolTypes), resolved through its Protocol* constants"
     printf '%s\n' "${EXPECT_PROTOCOL_TYPES[@]}"
   } > "$FIX_PROTOCOL_TYPES"
+  {
+    fixture_header "the built-in tools the core registers — tools.BuiltinTools. These are the names a session can run, what Session.ToolView.viewToolInput dispatches its per-tool rendering on, and what settings.conf builtin_tools and a plan node's tasks[].tools accept: the core refuses to start on a name not listed here" \
+      "tools/tools.go (BuiltinTools)"
+    printf '%s\n' "${EXPECT_TOOLS[@]}"
+  } > "$FIX_TOOLS"
 fi
 
 if (( fail )); then
   echo "✗ protocol drift — see the lines above"
   exit 1
 fi
-echo "✓ protocol OK — message_version $EXPECT_VERSION; ${#EXPECT_TAGS[@]} tags; states [${EXPECT_STATES[*]}]; $(wc -l < "$tmp/commands_face") sent commands all registered (of ${#EXPECT_COMMANDS[@]}); input modalities [$(tr '\n' ' ' < "$tmp/modalities_face" | sed 's/ *$//')]; protocol types [$(tr '\n' ' ' < "$tmp/protocol_types_face" | sed 's/ *$//')]"
+echo "✓ protocol OK — message_version $EXPECT_VERSION; ${#EXPECT_TAGS[@]} tags; states [${EXPECT_STATES[*]}]; $(wc -l < "$tmp/commands_face") sent commands all registered (of ${#EXPECT_COMMANDS[@]}); input modalities [$(tr '\n' ' ' < "$tmp/modalities_face" | sed 's/ *$//')]; protocol types [$(tr '\n' ' ' < "$tmp/protocol_types_face" | sed 's/ *$//')]; built-in tools [$(tr '\n' ' ' < "$tmp/tools_face" | sed 's/ *$//')]"
