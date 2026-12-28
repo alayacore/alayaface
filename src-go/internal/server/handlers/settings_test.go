@@ -13,7 +13,7 @@ func TestNormalizeTrimsAndDropsEmpty(t *testing.T) {
 	}{
 		{"", ""},
 		{"  ", ""},
-		{" execute_command , search_files ,", "execute_command,search_files"},
+		{" shell , write ,", "shell,write"},
 	}
 	for _, c := range cases {
 		got, err := NormalizeToolConfirm(c.in)
@@ -126,7 +126,7 @@ func TestSyncRoundtrips(t *testing.T) {
 		}
 		// Valid input with spaces/empty parts → normalized.
 		rr := call(t, SyncGlobalSettings, map[string]any{
-			"config": `{"tool_confirm":"execute_command, search_files "}`,
+			"config": `{"tool_confirm":"shell, write "}`,
 			"preset": "Simple",
 		})
 		if rr.Code != 200 {
@@ -136,8 +136,8 @@ func TestSyncRoundtrips(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if settings.ToolConfirm != "execute_command,search_files" {
-			t.Errorf("tool_confirm = %q, want execute_command,search_files", settings.ToolConfirm)
+		if settings.ToolConfirm != "shell,write" {
+			t.Errorf("tool_confirm = %q, want shell,write", settings.ToolConfirm)
 		}
 
 		// Invalid input must be rejected and must not clobber the file.
@@ -151,7 +151,7 @@ func TestSyncRoundtrips(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if settings.ToolConfirm != "execute_command,search_files" {
+		if settings.ToolConfirm != "shell,write" {
 			t.Errorf("file was clobbered: tool_confirm = %q", settings.ToolConfirm)
 		}
 
@@ -216,7 +216,7 @@ func TestBuiltinToolsRoundtrips(t *testing.T) {
 
 		// Sync a subset per-preset and read it back.
 		call(t, SyncGlobalSettings, map[string]any{
-			"config": `{"builtin_tools":"read_file,write_file"}`,
+			"config": `{"builtin_tools":"read,write"}`,
 			"preset": "Complex",
 		})
 		rr := call(t, GetGlobalSettings, map[string]any{"preset": "Complex"})
@@ -224,7 +224,7 @@ func TestBuiltinToolsRoundtrips(t *testing.T) {
 		if err := json.Unmarshal(rr.Body.Bytes(), &data); err != nil {
 			t.Fatal(err)
 		}
-		if data["builtin_tools"] != "read_file,write_file" {
+		if data["builtin_tools"] != "read,write" {
 			t.Fatalf("Complex builtin_tools = %q", data["builtin_tools"])
 		}
 	})

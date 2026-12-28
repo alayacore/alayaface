@@ -200,9 +200,11 @@ for you:
 - Built-in tools are passed to AlayaCore as `--builtin-tools=id1,id2,...`
   on session start (empty = all tools). Per preset (Settings editor) or
   per plan node (`tools` field).
-- Seed presets are created on first run: `Default`, `Fast`, `Deep`,
-  `Data`, and `Safe` (no `execute_command`). Copy/rename them in the
-  Presets manager; plan nodes select one via `"preset": "Name"`.
+- Seed presets are created on first run: `Simple` (everyday chat and light
+  tasks), `Complex` (heavy, multi-step and research tasks — prefers a plan)
+  and `Talk` (voice-first, one short spoken answer). All three start with the
+  full built-in tool set. Copy/rename them in the Presets manager; plan nodes
+  select one via `"preset": "Name"`.
 
 **Plan recursion is model-autonomous**: only the **top-level plan** needs
 your Run click; every **sub-plan** (a node's model outputting another plan

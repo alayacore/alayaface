@@ -59,7 +59,7 @@ listReply ok error =
     E.object
         [ ( "ok", E.bool ok )
         , ( "tool_confirm", E.string "ask" )
-        , ( "builtin_tools", E.string "read_file,write_file" )
+        , ( "builtin_tools", E.string "read,write" )
         , ( "system_prompt", E.string "the plan contract" )
         , ( "reasoning_level", E.int 2 )
         , ( "error", E.string error )
@@ -143,7 +143,7 @@ full =
         | show = True
         , preset = "Simple"
         , toolConfirm = "ask"
-        , builtinTools = "read_file"
+        , builtinTools = "read"
         , systemPrompt = "keep me"
         , reasoningLevel = 1
         , error = Just "stale message"
@@ -170,7 +170,7 @@ fieldTests =
                 in
                 Expect.all
                     [ \p -> Expect.equal "auto" p.toolConfirm
-                    , \p -> Expect.equal "read_file" p.builtinTools
+                    , \p -> Expect.equal "read" p.builtinTools
                     , \p -> Expect.equal "keep me" p.systemPrompt
                     , \p -> Expect.equal 1 p.reasoningLevel
                     , \p -> Expect.equal "Simple" p.preset
@@ -195,7 +195,7 @@ saveTests =
                         Expect.all
                             [ \_ -> Expect.equal "Simple" p.preset
                             , \_ -> Expect.equal "ask" p.toolConfirm
-                            , \_ -> Expect.equal "read_file" p.builtinTools
+                            , \_ -> Expect.equal "read" p.builtinTools
                             , \_ -> Expect.equal "keep me" p.systemPrompt
                             , \_ -> Expect.equal 1 p.reasoningLevel
                             ]
@@ -238,7 +238,7 @@ replyTests =
                     Just ( ed, actions ) ->
                         Expect.all
                             [ \p -> Expect.equal "ask" p.toolConfirm
-                            , \p -> Expect.equal "read_file,write_file" p.builtinTools
+                            , \p -> Expect.equal "read,write" p.builtinTools
                             , \p -> Expect.equal "the plan contract" p.systemPrompt
                             , \p -> Expect.equal 2 p.reasoningLevel
                             , \p -> Expect.equal False p.loading

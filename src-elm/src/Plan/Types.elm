@@ -42,7 +42,7 @@ The on-disk schema (see docs/plan-mode.md §5):
       "default_max_attempts": 3,
       "tasks": [
         { "id": "t1", "title": "...", "prompt": "...",
-          "depends_on": [], "preset": "Data", "tools": "...",
+          "depends_on": [], "preset": "Complex", "tools": "...",
           "max_attempts": 2 }
       ]
     }

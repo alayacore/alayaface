@@ -166,7 +166,7 @@ msgHistoryId s =
 withToolCall : SessionState
 withToolCall =
     emptySession "s1"
-        |> applyFrame (frame "AF" (toolCall "t1" "execute_command"))
+        |> applyFrame (frame "AF" (toolCall "t1" "shell"))
 
 
 {-| A CO frame as this client receives it. The wire carries only `command_id`
@@ -203,11 +203,11 @@ tests =
                     let
                         s =
                             emptySession "s1"
-                                |> applyFrame (frame "AF" (toolCallStart "t1" "edit_file"))
+                                |> applyFrame (frame "AF" (toolCallStart "t1" "edit"))
                     in
                     case Dict.get "t1" s.toolCalls of
                         Just tc ->
-                            Expect.equal (tc.name, tc.input) ( "edit_file", Nothing )
+                            Expect.equal (tc.name, tc.input) ( "edit", Nothing )
 
                         Nothing ->
                             Expect.fail "tool call missing after AF start"
@@ -223,7 +223,7 @@ tests =
 
                         s =
                             emptySession "s1"
-                                |> applyFrame (frame "AF" (toolCallStart "t1" "edit_file"))
+                                |> applyFrame (frame "AF" (toolCallStart "t1" "edit"))
                                 |> applyFrame (frame "AF" (toolCallInput "t1" input))
                     in
                     case Dict.get "t1" s.toolCalls of
@@ -247,7 +247,7 @@ tests =
                     let
                         s =
                             emptySession "s1"
-                                |> applyFrame (frame "AF" (toolCallStart "t1" "edit_file"))
+                                |> applyFrame (frame "AF" (toolCallStart "t1" "edit"))
                                 |> applyFrame (frame "AF" (toolCallInput "t1" (E.object [])))
                     in
                     Expect.equal 1 (List.length (List.filter (\m -> m.toolId == Just "t1") s.messages))
@@ -256,7 +256,7 @@ tests =
                     let
                         s =
                             emptySession "s1"
-                                |> applyFrame (frame "AF" (toolCallStart "t1" "edit_file"))
+                                |> applyFrame (frame "AF" (toolCallStart "t1" "edit"))
                                 |> applyFrame (frame "AF" (toolCallInputWithEmptyName "t1" (E.object [])))
                     in
                     case Dict.get "t1" s.toolCalls of
@@ -278,7 +278,7 @@ tests =
                     let
                         s =
                             emptySession "s1"
-                                |> applyFrame (frame "AF" (toolCall "t1" "write_file"))
+                                |> applyFrame (frame "AF" (toolCall "t1" "write"))
                     in
                     case Dict.get "t1" s.toolCalls of
                         Just tc ->
@@ -291,7 +291,7 @@ tests =
                     let
                         s =
                             emptySession "s1"
-                                |> applyFrame (frame "AF" (toolCallStart "t1" "edit_file"))
+                                |> applyFrame (frame "AF" (toolCallStart "t1" "edit"))
                                 |> applyFrame (frame "Af" (E.object [ ( "call-id", E.string "t1" ), ( "delta", E.string "{\"path\":" ) ]))
                                 |> applyFrame (frame "AF" (toolCallInput "t1" (E.object [])))
                     in
@@ -460,7 +460,7 @@ tests =
                             emptySession "s1"
                                 |> applyFrame (textFrame "UX" (Just "1") "Collect data from sales.db")
                                 |> applyFrame (textFrame "AX" (Just "2") "I will read the file now.")
-                                |> applyFrame (frame "AF" (toolCall "t1" "read_file"))
+                                |> applyFrame (frame "AF" (toolCall "t1" "read"))
                                 |> applyFrame
                                     (frame "UF"
                                         (toolResult "t1"
@@ -479,7 +479,7 @@ tests =
                         [ \st -> Expect.equal 4 (List.length st.messages)
                         , \st -> Expect.equal True (List.any (\m -> m.content == "Collect data from sales.db") st.messages)
                         , \st -> Expect.equal True (List.any (\m -> m.content == "I will read the file now.") st.messages)
-                        , \st -> Expect.equal True (List.any (\m -> m.toolName == Just "read_file") st.messages)
+                        , \st -> Expect.equal True (List.any (\m -> m.toolName == Just "read") st.messages)
                         , \st -> Expect.equal True (List.any (\m -> m.content == "found 42 rows") st.messages)
                         , \st -> Expect.equal True (List.any (\m -> m.content == "Done. 42 rows collected.") st.messages)
                         ]

@@ -392,10 +392,10 @@ mod tests {
         let pc = PendingCommands::new();
         let rt = tokio::runtime::Runtime::new().unwrap();
         rt.block_on(async {
-            pc.insert("call-2".to_string(), "read_file".to_string()).await;
+            pc.insert("call-2".to_string(), "read".to_string()).await;
         });
         drop(rt);
-        assert_eq!(pc.blocking_remove("call-2"), Some("read_file".to_string()));
+        assert_eq!(pc.blocking_remove("call-2"), Some("read".to_string()));
         assert!(pc.blocking_remove("call-2").is_none());
     }
 

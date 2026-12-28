@@ -71,7 +71,7 @@ view config =
                             , Attr.id "settings-tool-confirm"
                             , Attr.type_ "text"
                             , Attr.value config.toolConfirm
-                            , Attr.placeholder "execute_command,search_files"
+                            , Attr.placeholder "shell,write"
                             , Ev.onInput config.onInput
                             ]
                             []
@@ -85,7 +85,7 @@ view config =
                             , Attr.id "settings-builtin-tools"
                             , Attr.type_ "text"
                             , Attr.value config.builtinTools
-                            , Attr.placeholder "read_file,write_file,edit_file,execute_command,search_content"
+                            , Attr.placeholder "read,edit,write,shell"
                             , Ev.onInput config.onBuiltinToolsInput
                             ]
                             []

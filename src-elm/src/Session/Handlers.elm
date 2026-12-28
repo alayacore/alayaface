@@ -924,7 +924,7 @@ appendEndNotice text s =
 -- The start frame creates the ToolCall + message window; the complete
 -- frame only fills the input into the existing ToolCall (no second
 -- message). Without this split the complete frame used to be dropped
--- (name is required by the decoder), so edit_file/write_file arguments
+-- (name is required by the decoder), so edit/write arguments
 -- never reached the transcript.
 
 handleToolCallFrame : SessionState -> D.Value -> Maybe String -> String -> SessionState

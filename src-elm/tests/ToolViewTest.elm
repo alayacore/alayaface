@@ -10,7 +10,7 @@ import Session.ToolView as TV exposing (DiffLine(..))
 tests : Test
 tests =
     describe "Session.ToolView"
-        [ describe "diffBlocks (edit_file block replacement)"
+        [ describe "diffBlocks (edit block replacement)"
             [ test "identical text is all context lines" <|
                 \_ ->
                     TV.diffBlocks "a\nb\nc" "a\nb\nc"

@@ -183,8 +183,8 @@ mod tests {
         assert_eq!(normalize_tool_confirm("").unwrap(), "");
         assert_eq!(normalize_tool_confirm("  ").unwrap(), "");
         assert_eq!(
-            normalize_tool_confirm(" execute_command , search_files ,").unwrap(),
-            "execute_command,search_files"
+            normalize_tool_confirm(" shell , write ,").unwrap(),
+            "shell,write"
         );
     }
 
@@ -213,19 +213,19 @@ mod tests {
             crate::dirs::ensure().unwrap();
             let rt = tokio::runtime::Runtime::new().unwrap();
             let ok = rt.block_on(sync_global_settings(
-                r#"{"tool_confirm":"execute_command, search_files "}"#.to_string(),
+                r#"{"tool_confirm":"shell, write "}"#.to_string(),
                 "Simple".to_string(),
             ));
             assert!(ok.is_ok());
             let settings = read_preset_settings("Simple").unwrap();
-            assert_eq!(settings.tool_confirm, "execute_command,search_files");
+            assert_eq!(settings.tool_confirm, "shell,write");
 
             // Invalid input must be rejected and must not clobber the file
             assert!(rt
                 .block_on(sync_global_settings(r#"{"tool_confirm":"a a"}"#.to_string(), "Simple".to_string()))
                 .is_err());
             let settings = read_preset_settings("Simple").unwrap();
-            assert_eq!(settings.tool_confirm, "execute_command,search_files");
+            assert_eq!(settings.tool_confirm, "shell,write");
 
             // System prompt round-trips verbatim (free text, not normalized).
             let ok = rt.block_on(sync_global_settings(
@@ -294,12 +294,12 @@ mod tests {
 
             // Sync a subset and read it back (per-preset).
             let ok = rt.block_on(sync_global_settings(
-                r#"{"builtin_tools":"read_file,write_file"}"#.to_string(),
+                r#"{"builtin_tools":"read,write"}"#.to_string(),
                 "Complex".to_string(),
             ));
             assert!(ok.is_ok());
             let data = rt.block_on(get_global_settings("Complex".to_string())).unwrap();
-            assert_eq!(data["builtin_tools"], "read_file,write_file");
+            assert_eq!(data["builtin_tools"], "read,write");
 
             // Effective helpers read a NAMED preset; empty preset errors.
             assert_eq!(effective_builtin_tools("Simple").unwrap(), "");

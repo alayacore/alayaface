@@ -39,8 +39,8 @@ Add **Plan Mode** to AlayaFace: let the model decompose a large task into a
 - **Task status**: SM message `{"type":"task","data":{in_progress, current_step, max_steps, task_error, context_tokens}}` already drives `taskRunning` / step counts (`Session/Handlers.elm handleSystemTask`).
 - **Failure signals**: SM `task_error=true`, SM `type=error`, `core-status` disconnect (`connected=false`).
 - **Tool sources**:
-  - Built-in tools (`read_file`/`edit_file`/`write_file`/`execute_command`/`search_content`) are controlled by the alayacore `--builtin-tools` flag (**unspecified = all enabled**, comma list = subset, explicit empty string = no built-in tools);
-  - **AlayaFace currently doesn't pass this flag on spawn** → all sessions default to all tools enabled (need a new argument, see §9);
+  - Built-in tools (`read`/`edit`/`write`/`shell` — the bare verbs since alayacore v24; `search_content` was retired in v25, and `rg` through `shell` covers it) are controlled by the alayacore `--builtin-tools` flag (**unspecified = all enabled**, comma list = subset, explicit empty string = no built-in tools). A name the core does not register is a **fatal startup error** (`invalid --builtin-tools: unknown built-in tool(s): …`), not a tool that is quietly left out — so a stale name here breaks the session instead of narrowing it;
+  - AlayaFace passes the flag from the preset's `settings.conf` `builtin_tools`; an explicit per-session override wins, and an empty effective value means the flag is not passed (= all tools). Plan nodes narrow it per task through `tasks[].tools` (see §9);
   - External tools come from MCP (preset's mcp.conf).
 - **Preset structure** (`~/.alayaface/presets/<name>/`) — **empty-shell seeds**:
   `model.conf`, `runtime.conf`, `themes/` are **not pre-created**; alayacore
@@ -56,7 +56,7 @@ Add **Plan Mode** to AlayaFace: let the model decompose a large task into a
   - `themes/` — alayacore auto-creates default themes when missing.
 - **create_session command**: `preset` is REQUIRED (there is no active preset); `toolConfirm` / `builtinTools` / `reasoningLevel` (0|1|2) default to the given preset's settings.conf; the system prompt (`--system`) defaults to the given preset's settings.conf `system_prompt` unless an explicit non-empty override is passed (the frontend sends only the recursion guard); **the reasoning level is passed to alayacore as `--reasoning-level=<n>`** (default 1) and persisted in `session.spawn.json` so resume re-applies it; **creating a session dir copies the given preset into `session_dir/config`** (excluding settings.conf).
 - **resume_session depends on `session_dir/config`** → passing a preset path directly as configPath would break resume; the "copy template by preset name" path must be used.
-- **The alayacore tool set cannot be extended on the UI side** → plan JSON can only be captured via a "fenced ```json output" or "write_file to a file".
+- **The alayacore tool set cannot be extended on the UI side** → plan JSON can only be captured via a "fenced ```json output" or "write to a file".
 - `TODO.md` / `REFACTOR.md` were originally gitignored → the `TODO.md` ignore was removed and it became version-controlled; both were archived to `docs/archive/` once the R series completed.
 
 ---
@@ -131,8 +131,8 @@ recursion limit, is the sole frontend prompt override).
       "title": "Collect data",
       "prompt": "Collect June sales data from sales.db, tidy it and write to data/raw.json",
       "depends_on": [],
-      "preset": "Data",
-      "tools": "read_file,write_file,search_content",
+      "preset": "Complex",
+      "tools": "read,write,shell",
       "max_attempts": 2
     },
     {

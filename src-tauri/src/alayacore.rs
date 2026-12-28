@@ -1104,9 +1104,9 @@ mod tests {
         );
 
         // Some(list) → the comma list.
-        let out = read_args(Some("read_file,write_file"));
+        let out = read_args(Some("read,write"));
         assert!(
-            out.contains("--builtin-tools=read_file,write_file"),
+            out.contains("--builtin-tools=read,write"),
             "Some(list) must pass the list, got: {out:?}"
         );
 

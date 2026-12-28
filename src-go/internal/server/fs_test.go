@@ -184,9 +184,9 @@ func TestCreateSessionExplicitBuiltinTools(t *testing.T) {
 	}
 
 	// Explicit non-empty list → the flag is passed with that list.
-	set, value := createAndBoot("read_file,write_file")
-	if !set || value != "read_file,write_file" {
-		t.Fatalf("explicit list: set=%v value=%q, want set=true read_file,write_file", set, value)
+	set, value := createAndBoot("read,write")
+	if !set || value != "read,write" {
+		t.Fatalf("explicit list: set=%v value=%q, want set=true read,write", set, value)
 	}
 
 	// Explicit empty string → the flag is passed empty (NO builtin tools;

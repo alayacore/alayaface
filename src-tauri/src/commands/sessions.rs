@@ -650,7 +650,7 @@ mod tests {
 
         let args = dirs::SpawnArgs {
             tool_confirm: "allow".into(),
-            builtin_tools: Some("read_file,write_file".into()),
+            builtin_tools: Some("read,write".into()),
             system_prompt: "planner".into(),
             reasoning_level: Some(0),
             work_dir: "/tmp/wd".into(),
@@ -659,7 +659,7 @@ mod tests {
         dirs::write_spawn_args(&dir, &args).unwrap();
         let got = dirs::read_spawn_args(&dir);
         assert_eq!(got.tool_confirm, "allow");
-        assert_eq!(got.builtin_tools.as_deref(), Some("read_file,write_file"));
+        assert_eq!(got.builtin_tools.as_deref(), Some("read,write"));
         assert_eq!(got.system_prompt, "planner");
         assert_eq!(got.reasoning_level, Some(0));
         assert_eq!(got.work_dir, "/tmp/wd");

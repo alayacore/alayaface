@@ -166,7 +166,7 @@ tests =
                     |> Expect.equal (Just ( False, Just { mediaType = T.Image, uri = "x", name = Nothing } ))        , test "does NOT close the tool-confirm dialog" <|
                 \_ ->
                     initModelWithSession
-                        |> setSession (\s -> { s | pendingConfirm = [ { id = "p1", toolName = Just "edit_file", toolInput = Nothing } ] })
+                        |> setSession (\s -> { s | pendingConfirm = [ { id = "p1", toolName = Just "edit", toolInput = Nothing } ] })
                         |> escape
                         |> (\m -> Dict.get "s1" m.sessions)
                         |> Maybe.map (.pendingConfirm >> List.length)

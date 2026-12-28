@@ -30,7 +30,7 @@ sampleJson =
   "tasks": [
     { "id": "t1", "title": "Collect data", "prompt": "Collect June sales data", "depends_on": [] },
     { "id": "t2", "title": "Analyze", "prompt": "Analyze the data", "depends_on": ["t1"] },
-    { "id": "t3", "title": "Write report", "prompt": "Write the report", "depends_on": ["t2"], "preset": "Data", "tools": "read_file,write_file", "max_attempts": 2 }
+    { "id": "t3", "title": "Write report", "prompt": "Write the report", "depends_on": ["t2"], "preset": "Complex", "tools": "read,write", "max_attempts": 2 }
   ]
 }"""
 
@@ -612,7 +612,7 @@ line3", "max_attempts": 3 } ] }"""
                             Expect.equal True (List.any (String.contains "Unknown task field \"max_attemps\"") errs)
             , test "a plan with all known fields parses without unknown-field errors" <|
                 \_ ->
-                    case P.parsePlan """{ "type": "alayaface-plan", "schema_version": 1, "name": "x", "goal": "g", "concurrency": 2, "default_max_attempts": 3, "tasks": [ { "id": "t1", "title": "A", "prompt": "a", "depends_on": [], "preset": "Default", "tools": "read_file", "max_attempts": 3 } ] }""" of
+                    case P.parsePlan """{ "type": "alayaface-plan", "schema_version": 1, "name": "x", "goal": "g", "concurrency": 2, "default_max_attempts": 3, "tasks": [ { "id": "t1", "title": "A", "prompt": "a", "depends_on": [], "preset": "Simple", "tools": "read", "max_attempts": 3 } ] }""" of
                         Ok _ ->
                             Expect.pass
 
