@@ -27,7 +27,13 @@ FIXREQ="$REPO/testdata/alayacore-model-required.txt"
 MODELCFG="$REPO/src-elm/src/Session/ModelConfig.elm"
 CORE="${ALAYACORE_DIR:-$HOME/playground/alayacore}"
 PROTOCOL="$CORE/internal/protocol/protocol.go"
-AGENT_DIR="$CORE/internal/agent"
+# internal/agent was internal/session until AlayaCore 9e84b034 renamed it (the
+# package exported Session, never an Agent). Resolve the directory so a core at
+# either generation reads: with one name pinned, the other gives an empty
+# extractor — and an empty `core_required` compares as "the core requires
+# nothing", which then rewrites the required-keys fixture to nothing.
+AGENT_DIR="$CORE/internal/session"
+[[ -d "$AGENT_DIR" ]] || AGENT_DIR="$CORE/internal/agent"
 
 # A key AlayaCore invents is lower-case kebab-case (its own naming rule,
 # v22: a config key, a payload field, a command name, a status, an error
@@ -166,7 +172,13 @@ if (( REGEN )); then
   tmp_req="$(mktemp)"
   {
     printf '# Which model.conf keys AlayaCore requires, from validateModel()\n'
-    printf '# (internal/agent/model_manager.go), mapped to json keys through the\n'
+    # The package was internal/agent until AlayaCore 9e84b034 renamed it. Naming
+    # the resolved directory rather than a pinned one keeps this header true
+    # across that rename instead of citing a path that no longer exists — which
+    # is what happened the first time, and a stale path in a fixture header sends
+    # the next reader to a file that is not there.
+    printf '# (%s/model_manager.go), mapped to json keys through the\n' \
+      "${AGENT_DIR#"$CORE"/}"
     printf '# modelConfig struct tags. An entry missing one of these is SKIPPED\n'
     printf '# by syncFromContent and then deleted from model.conf by\n'
     printf '# writeConfigFile, so a client that lets it through destroys it.\n'

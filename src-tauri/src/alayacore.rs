@@ -42,6 +42,23 @@ use crate::wire;
 /// check in this repo, which is safe only while nothing reads it — the day this
 /// client wants the video default, the number will not have moved.
 ///
+/// v27: the built-in tools' ARGUMENTS lost their hyphens. `read`'s
+/// `start-line`/`num-lines` are `start`/`count` and `edit`'s `old-string`/
+/// `new-string` are `old`/`new`; `path`, `content`, `command` and `workdir`
+/// never had a separator. No tag, state, command, SM type or config key moved,
+/// and this backend forwards an `AF` frame's `input` verbatim without reading a
+/// key out of it, so nothing here changes beyond the pin. What DOES change is
+/// the client: `Session/ToolView.elm editFileDecoder` decodes `edit`'s input by
+/// name, and a name the core does not send makes that decoder fail — which
+/// `editView` answers with the JSON fallback, so the diff quietly stops being a
+/// diff. `read`'s view reads only `path` and is unaffected either way.
+///
+/// This is the bump axis 8 of scripts/check-alayacore-protocol.sh exists for.
+/// Every fact that check covered before it was unchanged, so the pin was the
+/// only signal — and a pin says a format moved without saying where. v24's
+/// rename was visible because it moved the tool NAMES; v27 moved the keys under
+/// them, which no axis compared.
+///
 /// v26: a text or reasoning block OPENS with an authoritative `AX` — empty text,
 /// carrying its history id, its kind and the moment it opened — and closes with
 /// another: the terminator in delta mode, the full text under `--no-delta`. So a
@@ -74,9 +91,10 @@ use crate::wire;
 /// ONE thing this repo reads differently is the `AF` start frame's `name`:
 /// an arm still spelling the old name matches nothing and falls to the
 /// pretty-printed-JSON fallback, silently, with no error and no test to catch
-/// it (the tool names are not one of the six facts the protocol check covers —
-/// `scripts/check-alayacore-protocol.sh` compares tags, states, commands,
-/// modalities and protocol types, but no tool name). `Session/ToolView.elm`
+/// it. (At the time this was written the tool names were NOT one of the facts
+/// `scripts/check-alayacore-protocol.sh` covered; axis 7 compares them against
+/// the core's registry now, so the arm is checked — the arguments under them
+/// were not, until axis 8, and v27 moved those.) `Session/ToolView.elm`
 /// moves with the pin for exactly that reason.
 ///
 /// v23: a video's `fps` is a number, not only an integer. A rate below 1 is
@@ -193,7 +211,7 @@ use crate::wire;
 /// reason is invisible in a GUI build (the core's stderr is not the terminal)
 /// unless this backend reads it — see `close_child_gracefully`'s twin, the
 /// disconnect path in `reader.rs`, for what reaches the user.
-pub const SUPPORTED_MESSAGE_VERSION: i64 = 26;
+pub const SUPPORTED_MESSAGE_VERSION: i64 = 27;
 
 /// How far into a session file its frontmatter is searched.
 ///

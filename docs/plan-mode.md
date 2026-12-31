@@ -883,18 +883,30 @@ closes stdin outright when it wants the process gone.
 
 ### 8.9 Keeping the wire facts current
 
-`make check-protocol` (`scripts/check-alayacore-protocol.sh`) compares the six
+`make check-protocol` (`scripts/check-alayacore-protocol.sh`) compares the eight
 things AlayaFace duplicates from AlayaCore — `message-version`, the frame tag
 alphabet, the session states the core broadcasts, the command names we send, the
 content kinds a user message may carry (the vocabulary `model.conf`'s
-`input-modalities` draws from), and the wire protocols `model.conf`'s
-`protocol-type` takes (the vocabulary `validateModel` checks it against) —
-against the core when it is checked out next door (and refreshes
-`testdata/alayacore-*.txt`), against those fixtures otherwise. It is the twin of
+`input-modalities` draws from), the wire protocols `model.conf`'s
+`protocol-type` takes (the vocabulary `validateModel` checks it against), the
+built-in tool names `Session.ToolView` renders per tool, and the argument keys
+each of those tools declares — against the core when it is checked out next door
+(and refreshes `testdata/alayacore-*.txt`), against those fixtures otherwise. It
+is the twin of
 `make check-schema` for the protocol rather than the config, and it exists
 because the v12 bump arrived and nothing noticed: the pin sat at 11, so the home
 screen told users to *downgrade* their core while sessions went on running
 against a format the adapter claimed not to know.
+
+The last axis was added after v27, and its reason is the sharper one: v27 renamed
+four tool-argument keys (`start-line`/`num-lines` → `start`/`count`,
+`old-string`/`new-string` → `old`/`new`) and every axis above stayed green,
+because `edit` was still `edit`. The pin went red and nothing else did — and a
+pin says a format moved without saying where. The running symptom was not an
+error: `editFileDecoder` failed on the renamed field, `editView` answered the
+failure with its JSON fallback, and an edit rendered as raw JSON where a red/green
+diff used to be. An axis that compares tool *names* stops at the door; this one
+goes through it.
 
 
 ## 9. Presets & Seed Presets

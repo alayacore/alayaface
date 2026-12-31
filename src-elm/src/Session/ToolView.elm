@@ -42,8 +42,8 @@ type DiffLine
     | Added String
 
 
-{-| Line diff for `edit`'s block-replacement semantics: old-string is
-a contiguous block replaced by new-string, so unchanged lines can only
+{-| Line diff for `edit`'s block-replacement semantics: `old` is
+a contiguous block replaced by `new`, so unchanged lines can only
 form a common prefix and/or a common suffix. Trim those (Context), then
 the middle is the Deleted old lines followed by the Added new lines.
 No LCS, no syntax highlighting — just red/green per line as requested.
@@ -112,17 +112,24 @@ commonPrefix a b n =
 
 type alias EditFileInput =
     { path : String
-    , oldString : String
-    , newString : String
+    , old : String
+    , new : String
     }
 
+
+-- The core's own words for `edit`'s arguments, v27: `old` and `new`, not the
+-- pre-v27 `old-string`/`new-string`. A field name the core does not send makes
+-- this decoder fail, and editView answers a failure with the JSON fallback — so
+-- the diff does not error, it just stops being a diff. Read the name off the
+-- core's EditInput json tag; scripts/check-alayacore-protocol.sh axis 8 is what
+-- keeps the two together.
 
 editFileDecoder : D.Decoder EditFileInput
 editFileDecoder =
     D.map3 EditFileInput
         (D.field "path" D.string)
-        (D.field "old-string" D.string)
-        (D.field "new-string" D.string)
+        (D.field "old" D.string)
+        (D.field "new" D.string)
 
 
 writeFileDecoder : D.Decoder ( String, String )
@@ -194,7 +201,7 @@ editView raw =
                     , Html.span [ Attr.class "tool-path" ] [ Html.text inp.path ]
                     ]
                 , Html.div [ Attr.class "tool-diff" ]
-                    (List.map diffLineHtml (diffBlocks inp.oldString inp.newString))
+                    (List.map diffLineHtml (diffBlocks inp.old inp.new))
                 ]
 
         Err _ ->

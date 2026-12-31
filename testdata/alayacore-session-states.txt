@@ -1,5 +1,5 @@
-# the session lifecycle states AlayaCore BROADCASTS, i.e. the phases named in setState's guard — NOT the whole SessionState vocabulary (starting and initializing exist but never reach an adapter)
-# Source: internal/agent/session.go (setState), via SessionState.String().
+# the session lifecycle states AlayaCore BROADCASTS, i.e. the phases named in setState's guard — NOT the whole lifecycle vocabulary (starting and initializing exist but never reach an adapter). The type was SessionState with SessionStateReady/Closed until AlayaCore 9e84b034 de-stuttered it to State
+# Source: internal/session/session.go (setState), via the State type's String().
 # Refreshed by scripts/check-alayacore-protocol.sh whenever it runs with
 # AlayaCore checked out. AlayaCore is a separate repo and absent from CI,
 # so this file is what the check compares against there.

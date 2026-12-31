@@ -51,6 +51,24 @@ import (
 // check in this repo, which is safe only while nothing reads it — the day this
 // client wants the video default, the number will not have moved.
 //
+// v27: the built-in tools' ARGUMENTS lost their hyphens. `read`'s
+// `start-line`/`num-lines` are `start`/`count` and `edit`'s `old-string`/
+// `new-string` are `old`/`new`; `path`, `content`, `command` and `workdir`
+// never had a separator. No tag, state, command, SM type or config key moved.
+// The one thing this repo reads by name is `edit`'s input — `Session/
+// ToolView.elm editFileDecoder` decodes `path`/`old`/`new` — and a field name
+// the core does not send makes that decoder fail, which `editView` answers with
+// the JSON fallback: no error, the diff simply stops being a diff. `read` is
+// unaffected here (its view reads only `path`), so a stale `start-line` would
+// have cost nothing visible while still being wrong.
+//
+// This is the bump that axis 8 of scripts/check-alayacore-protocol.sh exists
+// for. Every fact that check covered before it — tags, states, commands,
+// modalities, protocol types, tool NAMES — was unchanged, so the pin was the
+// only signal, and a pin is a number that says a format moved without saying
+// where. v24's rename was visible because it moved the tool names; v27 moved
+// the keys under them.
+//
 // v26: a text or reasoning block OPENS with an authoritative `AX` — empty text,
 // carrying its history id, its kind and the moment it opened — and closes with
 // another: the terminator in delta mode, the full text under `--no-delta`. So a
@@ -82,9 +100,10 @@ import (
 // ONE thing this repo reads differently is the `AF` start frame's `name`: an
 // arm still spelling the old name matches nothing and falls to the
 // pretty-printed-JSON fallback, silently, with no error and no test to catch
-// it (the tool names are not one of the six facts the protocol check covers —
-// `scripts/check-alayacore-protocol.sh` compares tags, states, commands,
-// modalities and protocol types, but no tool name).
+// it. (At the time this was written the tool names were NOT one of the facts
+// `scripts/check-alayacore-protocol.sh` covered; axis 7 compares them against
+// the core's registry now, so the arm is checked — the arguments under them
+// were not, until axis 8, and v27 moved those.)
 // `Session/ToolView.elm` moves with the pin for exactly that reason.
 //
 // v23: a video's `fps` is a number, not only an integer. A rate below 1 is
@@ -210,7 +229,7 @@ import (
 // Must stay in sync with src-tauri/src/alayacore.rs::SUPPORTED_MESSAGE_VERSION:
 // the two backends are one contract, and no check compares this number across
 // them.
-const SupportedMessageVersion = 26
+const SupportedMessageVersion = 27
 
 // SessionHeaderWindow is how far into a session file its frontmatter is
 // searched. The block is eight short scalar lines, so this is generous by

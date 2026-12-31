@@ -217,8 +217,8 @@ tests =
                         input =
                             E.object
                                 [ ( "path", E.string "src/Main.elm" )
-                                , ( "old-string", E.string "old" )
-                                , ( "new-string", E.string "new" )
+                                , ( "old", E.string "old" )
+                                , ( "new", E.string "new" )
                                 ]
 
                         s =

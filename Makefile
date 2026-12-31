@@ -77,13 +77,14 @@ check-schema:
 	./scripts/check-model-schema.sh
 	./scripts/check-mcp-schema.sh
 
-# Protocol drift check: the seven facts about AlayaCore's wire format that this
+# Protocol drift check: the eight facts about AlayaCore's wire format that this
 # repo duplicates, plus the one contract that is entirely ours (the CO command
 # names the client renders vs the names the backends send) — message-version, the TLV tag alphabet, the session states it
 # broadcasts, the command names we send, the input modality vocabulary
 # model.conf's input-modalities draws from, the protocol-type vocabulary
-# model.conf's protocol-type takes, and the built-in tool names Session.ToolView
-# renders per tool. Compares them against AlayaCore
+# model.conf's protocol-type takes, the built-in tool names Session.ToolView
+# renders per tool, and the argument keys each of those tools declares (v27
+# renamed four of them and every other axis stayed green). Compares them against AlayaCore
 # when it is checked out next door (refreshing testdata/alayacore-*.txt), and
 # against those fixtures otherwise, which is what CI has.
 .PHONY: check-protocol

@@ -67,13 +67,30 @@
 #                       node's `tasks[].tools`, where a stale one is not a
 #                       degraded render but a FATAL startup error — the core
 #                       refuses to start on `unknown built-in tool(s)`.
+#   8. each tool's
+#       argument keys  — the names inside the `AF` start frame's `input` object,
+#                       which `Session.ToolView`'s decoders read by name. Axis 7
+#                       compares the tool NAMES and stops at the door; v27 moved
+#                       the keys UNDER them and every axis was still green but
+#                       the pin. `edit`'s `old-string`/`new-string` became
+#                       `old`/`new` and `read`'s `start-line`/`num-lines` became
+#                       `start`/`count`, and a decoder asking for a name the core
+#                       no longer sends FAILS — which `editView` answers with the
+#                       JSON fallback. Nothing errors, no test goes red: the
+#                       edit's line diff just stops being a diff, and the user
+#                       sees a wall of JSON where a red/green block used to be.
+#                       The authority is the core's own schema source — the json
+#                       tags on each tool's `*Input` struct, which is what
+#                       `chat.MustGenerateSchema` turns into the schema the model
+#                       is given and the keys that come back on the wire.
 #
-# When it goes red after an AlayaCore change, the fix is the seven things the
+# When it goes red after an AlayaCore change, the fix is the eight things the
 # list above names: bump both message_version constants, add the tag to both wire
 # modules, decide where the new state is read (or record why not), mirror the
 # command name, add the modality to `Session.ModelConfig.modalityVocabulary`,
-# add the protocol type to `Session.ModelConfig.protocolVocabulary`, and add or
-# drop the arm in `Session.ToolView.viewToolInput`.
+# add the protocol type to `Session.ModelConfig.protocolVocabulary`, add or drop
+# the arm in `Session.ToolView.viewToolInput`, and rename the keys that arm's
+# decoder reads.
 set -euo pipefail
 
 # Every comparison in this script is a SORTED comparison, and `sort` without a
@@ -120,15 +137,24 @@ FIX_COMMANDS="$FIXDIR/alayacore-commands.txt"
 FIX_MODALITIES="$FIXDIR/alayacore-input-modalities.txt"
 FIX_PROTOCOL_TYPES="$FIXDIR/alayacore-protocol-types.txt"
 FIX_TOOLS="$FIXDIR/alayacore-builtin-tools.txt"
+FIX_TOOL_ARGS="$FIXDIR/alayacore-tool-args.txt"
 
 R_CORE="$REPO/src-tauri/src/alayacore.rs"
 G_CORE="$REPO/src-go/internal/core/core.go"
 R_WIRE="$REPO/src-tauri/src/wire.rs"
 G_WIRE="$REPO/src-go/internal/wire/wire.go"
 C_WIRE="$CORE/internal/wire/wire.go"
-C_STATE="$CORE/internal/agent/session_types.go"
+# The session package was internal/agent until AlayaCore 9e84b034 renamed it
+# ("the package that exported no Agent exports Session"). Resolve the directory
+# rather than pinning one name, so a core at either generation is readable and a
+# future rename degrades to require_min's "fix the extractor" instead of a
+# silent empty result — which is what an extractor over a missing directory
+# returns, and the failure mode this whole script exists to avoid.
+C_SESSION_DIR="$CORE/internal/session"
+[[ -d "$C_SESSION_DIR" ]] || C_SESSION_DIR="$CORE/internal/agent"
+C_STATE="$C_SESSION_DIR/session_types.go"
 C_PROTO="$CORE/internal/protocol/protocol.go"
-C_SESSION="$CORE/internal/agent/session.go"
+C_SESSION="$C_SESSION_DIR/session.go"
 C_COMMANDS="$CORE/internal/commands/commands.go"
 C_KINDS="$CORE/internal/protocol/kinds.go"
 # The content kinds' VALUES live in the wire package; protocol.go aliases them
@@ -258,22 +284,34 @@ core_protocol_types() {
   done <<< "$names" | grep -v '^$' || true
 }
 
-# Only the lifecycle states the core BROADCASTS, which is not the whole
-# SessionState vocabulary: `setState` is the single writer of a `session` SM
-# frame and its guard names the phases that reach an adapter. `starting` and
-# `initializing` exist but never do, so requiring this repo to read them would
-# be requiring it to handle nothing. If that guard grows a phase, so does this
-# list — and the comparison says so.
+# Only the lifecycle states the core BROADCASTS, which is not the whole lifecycle
+# vocabulary: `setState` is the single writer of a `session` SM frame and its
+# guard names the phases that reach an adapter. `starting` and `initializing`
+# exist but never do, so requiring this repo to read them would be requiring it
+# to handle nothing. If that guard grows a phase, so does this list — and the
+# comparison says so.
+#
+# Two spellings are accepted for the constant and the receiver, because the core
+# de-stuttered them in 9e84b034 along with the package rename: the type was
+# `SessionState` with `SessionStateReady`/`SessionStateClosed`, it is `State`
+# with `StateReady`/`StateClosed` now. `Session[A-Za-z]+` alone matches nothing
+# against a current core, and the empty result used to reach require_min as
+# "the extractor is broken" — true, but it names the script rather than the
+# rename, so accepting both keeps an older core readable too (the same tolerance
+# core_version already applies to the constant's two homes).
 core_states() {
   [[ -f "$C_SESSION" && -f "$C_STATE" ]] || return 1
   local phases
   # grep -o, not one sed substitution per line: `if phase == A || phase == B`
   # names TWO phases and a greedy `s/.*phase == /\1/` keeps only the last.
-  phases=$(grep -oE 'phase == (Session[A-Za-z]+)' "$C_SESSION" | sed -E 's/.*phase == //' | sort -u)
+  phases=$(grep -oE 'phase == (SessionState[A-Za-z]+|State[A-Za-z]+)' "$C_SESSION" |
+    sed -E 's/.*phase == //' | sort -u)
   [[ -n "$phases" ]] || return 1
-  # Map each constant through SessionState.String()'s switch to the wire string.
+  # Map each constant through the type's String() switch to the wire string,
+  # under either receiver spelling.
   local body const name
-  body=$(sed -n '/^func (s SessionState) String/,/^}/p' "$C_STATE")
+  body=$(sed -n '/^func (s \(Session\)\?State) String/,/^}/p' "$C_STATE")
+  [[ -n "$body" ]] || return 1
   while read -r const; do
     [[ -n "$const" ]] || continue
     name=$(printf '%s\n' "$body" |
@@ -407,6 +445,139 @@ face_builtin_tools() {
     sort -u || true
 }
 
+# ─── Axis 8: the argument KEYS, per tool ────────────────────────────
+#
+# Axis 7 stops at the tool's name. This goes through the door: the keys inside
+# the `AF` start frame's `input` object that a decoder asks for by name.
+#
+# Both sides are resolved through the registry rather than read off a list, so a
+# tool the core adds or renames is followed without an edit here — the same
+# property face_states has over the core's phase list.
+#
+# The comparison is a SUBSET, one direction only, and the asymmetry is the point:
+#
+#   a key this client READS that the core does not declare → the decoder fails,
+#       and editView answers a failure with the JSON fallback. v27 is exactly
+#       this: `old-string` stopped being a field, so `edit` silently stopped
+#       being a diff. Red.
+#   a key the core declares that this client does not read → not drift. `read`'s
+#       `start`/`count` and `shell`'s `workdir` are arguments this client has no
+#       business rendering, and requiring an arm per key would be requiring
+#       noise. Requiring a reader of every key is how a check turns into a tax.
+#
+# So this axis answers one question: is anything here reading a name the core
+# has stopped sending?
+
+# The keys the core declares for one tool, from its schema source: the json tags
+# on the `*Input` struct named by that tool's factory. Three hops, each one a
+# resolution rather than a name copied down:
+#
+#   BuiltinTools{Name, New} → func New<Tool>() → MustGenerateSchema(XInput{})
+#                           → type XInput struct → `json:"…"` tags
+#
+# The struct's tags are the authority because they are what `MustGenerateSchema`
+# feeds the provider AND what the reply's `input` object is decoded back through,
+# so the key that travels is the key written here.
+core_tool_args() {
+  [[ -f "$C_TOOLS" ]] || return 1
+  local reg pairs tool factory file struct
+  reg=$(sed -n '/^var BuiltinTools = \[\]ToolRegistration{/,/^}/p' "$C_TOOLS" || true)
+  [[ -n "$reg" ]] || return 1
+  # Registry block → `tool|factory` pairs. The FIRST line of the block is the
+  # `var` header and matches nothing, so it drops out here rather than needing a
+  # skip below.
+  pairs=$(printf '%s\n' "$reg" |
+    sed -nE 's/^[[:space:]]*\{New: ([A-Za-z0-9]+), Name: "([a-z][a-z0-9-]*)"\},?$/\2|\1/p' || true)
+  [[ -n "$pairs" ]] || return 1
+  while IFS='|' read -r tool factory; do
+    [[ -n "$tool" && -n "$factory" ]] || continue
+    file=$(grep -rl "^func $factory(" "$CORE/internal/tools"/*.go 2>/dev/null | head -1 || true)
+    [[ -n "$file" ]] || continue
+    struct=$(awk -v fn="$factory" '
+        index($0, "func " fn "(") == 1 { inside = 1 }
+        inside { print }
+        inside && /^}/ { exit }
+      ' "$file" |
+      sed -nE 's/.*MustGenerateSchema\(([A-Za-z0-9]+)\{\}\).*/\1/p' | head -1)
+    [[ -n "$struct" ]] || continue
+    awk -v ty="$struct" '
+        index($0, "type " ty " struct {") == 1 { inside = 1; next }
+        inside && /^}/ { exit }
+        inside { print }
+      ' "$file" |
+      sed -nE "s/.*json:\"($NAME_RE)[\",].*/\1/p" |
+      while read -r key; do
+        [[ -n "$key" ]] && printf '%s|%s\n' "$tool" "$key"
+      done
+  done <<< "$pairs" | sort -u
+}
+
+# The keys this client reads, per tool: `tool|key`.
+#
+# The arm's view function, plus every `…Decoder` definition that function names —
+# one hop, which is the whole shape of this module (`editView` names
+# `editFileDecoder`, and that is where the field names live). A second hop would
+# mean a decoder calling a decoder, which nothing here does; if that ever
+# happens the extractor comes up empty for the tool and require_min below says
+# so, rather than the check passing on a tool it stopped looking at.
+#
+# The body anchor requires column 0 deliberately: awk's field splitting ignores
+# leading whitespace, so an unanchored `$1 == fn` matches the ARM LINE inside
+# viewToolInput (`            editView raw`) and returns the dispatch instead of
+# the definition. `$2 != ":"` skips the type annotation directly above.
+elm_def_body() {
+  awk -v fn="$1" '
+    inside { if (/^[^ \t]/) exit; print; next }
+    /^[A-Za-z]/ && $1 == fn && $2 != ":" { inside = 1; print }
+  ' "$C_TOOLVIEW"
+}
+
+face_tool_args() {
+  local arms tool fn body decoders d
+  # arm → view function, from viewToolInput's case. `_ ->` is not a tool and its
+  # body holds no field, so the quoted-name pattern skips it by construction.
+  arms=$(awk '
+      /^viewToolInput[[:space:]]/ { inside = 1; next }
+      inside && /^[^ \t]/ { exit }
+      inside && /"[a-z][a-z0-9_-]*"[[:space:]]*->/ {
+        match($0, /"[a-z][a-z0-9_-]*"/)
+        tool = substr($0, RSTART + 1, RLENGTH - 2)
+        pending = 1
+        next
+      }
+      inside && pending && /^[[:space:]]*[A-Za-z][A-Za-z0-9]*[[:space:]]+raw/ {
+        line = $0
+        sub(/^[[:space:]]*/, "", line)
+        split(line, fields, /[[:space:]]/)
+        printf "%s|%s\n", tool, fields[1]
+        pending = 0
+      }
+    ' "$C_TOOLVIEW" || true)
+  # Empty output and status 0, NOT `return 1`: the call site is
+  # `face_tool_args > "$tmp/tool_args_face"`, so a non-zero status under
+  # `set -e` aborts the script before require_min can say anything — an exit 1
+  # with no message, which is worse than the silent pass this check exists to
+  # avoid because it looks like a failure someone should have read. Zero keys is
+  # what turns a renamed anchor into "fix the extractor".
+  [[ -n "$arms" ]] || return 0
+  while IFS='|' read -r tool fn; do
+    [[ -n "$tool" && -n "$fn" ]] || continue
+    body=$(elm_def_body "$fn")
+    decoders=$(printf '%s\n' "$body" |
+      grep -oE '[A-Za-z][A-Za-z0-9]*[Dd]ecoder' | sort -u || true)
+    {
+      printf '%s\n' "$body"
+      for d in $decoders; do
+        [[ -n "$d" ]] && elm_def_body "$d"
+      done
+    } | grep -oE 'D\.field +"[^"]+"' | sed -E 's/.*"([^"]+)"/\1/' |
+      sort -u |
+      while read -r key; do
+        [[ -n "$key" ]] && printf '%s|%s\n' "$tool" "$key"
+      done
+  done <<< "$arms" | sort -u || true
+}
+
 # Production source, with the test code removed. Rust's tests live in the same
 # file (below `#[cfg(test)]`), and they quote things production never does — a
 # test session id of "s1" would otherwise read as a command name here. Go's
@@ -502,9 +673,10 @@ if EXPECT_VERSION=$(core_version 2>/dev/null) && [[ -n "${EXPECT_VERSION:-}" ]];
   mapfile -t EXPECT_MODALITIES < <(core_modalities)
   mapfile -t EXPECT_PROTOCOL_TYPES < <(core_protocol_types)
   mapfile -t EXPECT_TOOLS < <(core_builtin_tools)
+  mapfile -t EXPECT_TOOL_ARGS < <(core_tool_args)
 else
   echo "AlayaCore not found ($C_WIRE) — checking against the fixtures in $FIXDIR" >&2
-  for f in "$FIX_VERSION" "$FIX_TAGS" "$FIX_STATES" "$FIX_COMMANDS" "$FIX_MODALITIES" "$FIX_PROTOCOL_TYPES" "$FIX_TOOLS"; do
+  for f in "$FIX_VERSION" "$FIX_TAGS" "$FIX_STATES" "$FIX_COMMANDS" "$FIX_MODALITIES" "$FIX_PROTOCOL_TYPES" "$FIX_TOOLS" "$FIX_TOOL_ARGS"; do
     [[ -f "$f" ]] || { echo "✗ no fixture at $f — run this script with AlayaCore checked out" >&2; exit 1; }
   done
   REGEN=0
@@ -534,6 +706,8 @@ else
   mapfile -t EXPECT_PROTOCOL_TYPES < <(grep -v '^[[:space:]]*#' "$FIX_PROTOCOL_TYPES" | grep -v '^[[:space:]]*$')
   # Axis 7 is a SET like the other four: sorted on read, for the same reason.
   mapfile -t EXPECT_TOOLS < <(grep -v '^[[:space:]]*#' "$FIX_TOOLS" | grep -v '^[[:space:]]*$' | sort -u)
+  # Axis 8 is a SET of `tool|key` pairs, sorted on read for the same reason.
+  mapfile -t EXPECT_TOOL_ARGS < <(grep -v '^[[:space:]]*#' "$FIX_TOOL_ARGS" | grep -v '^[[:space:]]*$' | sort -u)
 fi
 
 [[ -n "$EXPECT_VERSION" ]] || { echo "✗ no message_version found in $C_STATE" >&2; exit 1; }
@@ -551,6 +725,14 @@ require_min "protocol type" "${#EXPECT_PROTOCOL_TYPES[@]}" 2 || exit 1
 # is reported as broken rather than as agreement, and the fixture comparison
 # catches a partial extraction.
 require_min "built-in tool" "${#EXPECT_TOOLS[@]}" 3 || exit 1
+# Nine is what the four tools declare between them today (read 3, edit 3, write
+# 2, shell 2 — minus nothing, since no two share a key across tools and the pairs
+# are per-tool). The floor is six so that a hop of core_tool_args going stale —
+# the registry's `{New:…, Name:…}` shape, the factory's `MustGenerateSchema(X{})`
+# call, or a struct's json tags — is reported as a broken extractor. Four would
+# let a resolver that found only one tool's keys pass, which is the silent-pass
+# this check exists to avoid.
+require_min "declared tool argument" "${#EXPECT_TOOL_ARGS[@]}" 6 || exit 1
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -767,6 +949,45 @@ if ! diff -q "$tmp/tools_core" "$tmp/tools_face" >/dev/null; then
   fail=1
 fi
 
+# 8. every argument key this client READS must be one the core DECLARES for that
+#    tool. One direction only, and the asymmetry is the finding: see
+#    face_tool_args' comment for why a key the core declares and we do not read
+#    is not drift (`read`'s start/count and shell's workdir are arguments this
+#    client has no business rendering).
+#
+#    This axis was written after v27, and the reason is worth stating: v27 moved
+#    `old-string`/`new-string` to `old`/`new` and `start-line`/`num-lines` to
+#    `start`/`count`, and every axis above stayed green. Axis 7 compares the tool
+#    NAME and `edit` was still `edit`; the pin went red, and a pin is a number
+#    that says a format moved without saying where. The symptom in the running
+#    app was not an error — editFileDecoder failed, editView caught the failure
+#    and drew the JSON fallback, so an edit rendered as a wall of JSON instead of
+#    a red/green diff, and nothing in the suite noticed because the fixtures fed
+#    the renderer the old spelling too.
+face_tool_args > "$tmp/tool_args_face"
+require_min "decoded tool argument (this repo)" "$(wc -l < "$tmp/tool_args_face")" 5 || fail=1
+printf '%s\n' "${EXPECT_TOOL_ARGS[@]}" > "$tmp/tool_args_core"
+require_sorted "the core's declared tool-argument list" "$tmp/tool_args_core"
+require_sorted "this repo's decoded tool-argument list" "$tmp/tool_args_face"
+# `comm` on `tool|key` pairs: a key that appears under one tool and not another
+# is a different pair, which is what per-tool attribution is for — reading
+# `content` under `edit` would pass a union comparison and fail on the wire.
+unreadable=$(comm -23 "$tmp/tool_args_face" "$tmp/tool_args_core")
+if [[ -n "$unreadable" ]]; then
+  echo "✗ Session.ToolView reads a tool-argument key AlayaCore does not declare"
+  while IFS='|' read -r tool key; do
+    [[ -n "$tool" ]] || continue
+    declared=$(awk -F'|' -v t="$tool" '$1 == t { printf "%s ", $2 }' "$tmp/tool_args_core")
+    echo "    $tool reads \"$key\" — the core declares: ${declared:-<none>}"
+  done <<< "$unreadable"
+  echo "  A D.field for a name the core does not send FAILS to decode, and the view"
+  echo "  answers a failure with the JSON fallback: no error, no red test, just the"
+  echo "  diff/terminal block/path header replaced by raw JSON. This is what v27 did"
+  echo "  to \`edit\` (old-string/new-string → old/new) and nothing here saw it."
+  echo "  Fix the D.field names in $C_TOOLVIEW to match the core's schema."
+  fail=1
+fi
+
 # ─── Refresh the fixtures when the core was the authority ───────────
 #
 # Written unconditionally on a live-core run (not only on drift), so the
@@ -793,8 +1014,8 @@ if (( REGEN )); then
     printf '%s\n' "${EXPECT_TAGS[@]}"
   } > "$FIX_TAGS"
   {
-    fixture_header "the session lifecycle states AlayaCore BROADCASTS, i.e. the phases named in setState's guard — NOT the whole SessionState vocabulary (starting and initializing exist but never reach an adapter)" \
-      "agent/session.go (setState), via SessionState.String()"
+    fixture_header "the session lifecycle states AlayaCore BROADCASTS, i.e. the phases named in setState's guard — NOT the whole lifecycle vocabulary (starting and initializing exist but never reach an adapter). The type was SessionState with SessionStateReady/Closed until AlayaCore 9e84b034 de-stuttered it to State" \
+      "${C_SESSION_DIR##*/}/session.go (setState), via the State type's String()"
     printf '%s\n' "${EXPECT_STATES[@]}"
   } > "$FIX_STATES"
   {
@@ -817,10 +1038,15 @@ if (( REGEN )); then
       "tools/tools.go (BuiltinTools)"
     printf '%s\n' "${EXPECT_TOOLS[@]}"
   } > "$FIX_TOOLS"
+  {
+    fixture_header "the argument keys each built-in tool declares, as \`tool|key\` pairs — the json tags on the *Input struct its factory feeds to chat.MustGenerateSchema, which is what travels in the AF start frame's input object. Session.ToolView's decoders must read only these; a key they read that is not here fails to decode and the view falls back to raw JSON" \
+      "tools/*.go (BuiltinTools → New<Tool> → MustGenerateSchema(XInput{}) → type XInput json tags)"
+    printf '%s\n' "${EXPECT_TOOL_ARGS[@]}"
+  } > "$FIX_TOOL_ARGS"
 fi
 
 if (( fail )); then
   echo "✗ protocol drift — see the lines above"
   exit 1
 fi
-echo "✓ protocol OK — message_version $EXPECT_VERSION; ${#EXPECT_TAGS[@]} tags; states [${EXPECT_STATES[*]}]; $(wc -l < "$tmp/commands_face") sent commands all registered (of ${#EXPECT_COMMANDS[@]}); input modalities [$(tr '\n' ' ' < "$tmp/modalities_face" | sed 's/ *$//')]; protocol types [$(tr '\n' ' ' < "$tmp/protocol_types_face" | sed 's/ *$//')]; built-in tools [$(tr '\n' ' ' < "$tmp/tools_face" | sed 's/ *$//')]"
+echo "✓ protocol OK — message_version $EXPECT_VERSION; ${#EXPECT_TAGS[@]} tags; states [${EXPECT_STATES[*]}]; $(wc -l < "$tmp/commands_face") sent commands all registered (of ${#EXPECT_COMMANDS[@]}); input modalities [$(tr '\n' ' ' < "$tmp/modalities_face" | sed 's/ *$//')]; protocol types [$(tr '\n' ' ' < "$tmp/protocol_types_face" | sed 's/ *$//')]; built-in tools [$(tr '\n' ' ' < "$tmp/tools_face" | sed 's/ *$//')]; $(wc -l < "$tmp/tool_args_face") tool-argument keys all declared (of ${#EXPECT_TOOL_ARGS[@]})"

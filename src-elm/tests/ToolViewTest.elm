@@ -46,16 +46,31 @@ tests =
                         |> Expect.equal []
             ]
         , describe "editFileDecoder"
-            [ test "decodes path, old-string and new-string" <|
+            [ test "decodes path, old and new" <|
                 \_ ->
+                    E.object
+                        [ ( "path", E.string "src/Main.elm" )
+                        , ( "old", E.string "old text" )
+                        , ( "new", E.string "new text" )
+                        ]
+                        |> D.decodeValue TV.editFileDecoder
+                        |> Result.map .old
+                        |> Expect.equal (Ok "old text")
+            , test "the pre-v27 spelling is refused, so a stale frame is visible as the fallback" <|
+                \_ ->
+                    -- v27 renamed `old-string`/`new-string` to `old`/`new`. This is
+                    -- the frame a v26 core sends, and the decoder must NOT accept it:
+                    -- a decoder that took either spelling would keep the diff working
+                    -- against an old core while hiding that the wire moved. A failure
+                    -- here is what sends editView to the JSON fallback, which is the
+                    -- honest render for an input this client cannot read.
                     E.object
                         [ ( "path", E.string "src/Main.elm" )
                         , ( "old-string", E.string "old text" )
                         , ( "new-string", E.string "new text" )
                         ]
                         |> D.decodeValue TV.editFileDecoder
-                        |> Result.map .oldString
-                        |> Expect.equal (Ok "old text")
+                        |> Expect.err
             , test "fails when a required field is missing" <|
                 \_ ->
                     E.object [ ( "path", E.string "x" ) ]
