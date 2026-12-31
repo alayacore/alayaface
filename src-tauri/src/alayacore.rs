@@ -1891,6 +1891,44 @@ mod tests {
         );
     }
 
+    /// Run the version probe against a stub, retrying the transient
+    /// ETXTBSY ("Text file busy") that execve returns for a file written
+    /// moments ago on a loaded Linux runner — the race `spawn_stub` retries
+    /// for the `spawn()`-based tests.
+    ///
+    /// Test-side for the same reason: the probe folds its spawn error into a
+    /// user-facing String, so all this can do is match the wording (`cmd.rs`'s
+    /// `check_alayacore_retrying` matches the same text). Production
+    /// `check_message_version` keeps failing loudly on a genuinely busy
+    /// binary rather than retrying behind the user's back.
+    ///
+    /// Returns the LAST attempt's error and how long THAT attempt took. The
+    /// retry sleeps are deliberately excluded from the duration: a runner
+    /// that hands out ETXTBSY twice would otherwise be charged ~100 ms
+    /// against a probe that behaved perfectly, and a caller asserting the
+    /// probe's own deadline would see a false failure.
+    fn check_message_version_retrying(bin: &std::path::Path) -> (String, std::time::Duration) {
+        let path = bin.to_str().expect("stub path is utf-8");
+        for attempt in 0..20u32 {
+            let started = std::time::Instant::now();
+            let err = check_message_version(path).expect_err("the stub must not pass the probe");
+            let took = started.elapsed();
+            // "could not be started" is the probe's spawn-failure prefix, so
+            // the `busy` half narrows it to ETXTBSY and nothing else (a
+            // missing binary, a non-executable, a bad interpreter all report
+            // immediately and must not be retried).
+            let busy = {
+                let e = err.to_ascii_lowercase();
+                e.contains("could not be started") && e.contains("busy")
+            };
+            if !busy || attempt == 19 {
+                return (err, took);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        unreachable!("the loop returns on its last iteration")
+    }
+
     /// A hung/partial boot frame must NOT hang the probe.
     ///
     /// std's pipe reads have no deadline: the previous implementation read
@@ -1900,14 +1938,7 @@ mod tests {
     /// lifetime of its `sleep 60` child before this fix.
     #[test]
     fn check_message_version_bounds_a_stalled_probe() {
-        let dir = std::env::temp_dir().join(format!(
-            "alayaface-stalled-probe-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let dir = temp_path("stalled-probe");
         std::fs::create_dir_all(&dir).unwrap();
         let bin = dir.join("alayacore");
         // Emit 3 bytes of a partial frame, keep stdout open, then sit there.
@@ -1918,10 +1949,7 @@ mod tests {
             std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
 
-        let started = std::time::Instant::now();
-        let err = check_message_version(bin.to_str().unwrap())
-            .expect_err("a stalled probe must report a timeout, not hang");
-        let took = started.elapsed();
+        let (err, took) = check_message_version_retrying(&bin);
 
         // Slack is deliberately generous: the defect this pins is an
         // unbounded block (the pre-fix run hung for its child's full 60 s),
@@ -1934,6 +1962,52 @@ mod tests {
         assert!(
             err.contains("did not announce its protocol version"),
             "unexpected error: {err}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The retry in `check_message_version_retrying` must be load-bearing, not
+    /// decoration — otherwise it is exactly the kind of unexercised branch
+    /// that rots into the CI failure it was written for.
+    ///
+    /// Provoke a real ETXTBSY: hold a write fd open on the freshly written
+    /// stub (verified — execve then fails with `ExecutableFileBusy`, errno 26,
+    /// and the probe reports "Text file busy (os error 26)"), release it from
+    /// another thread, and require the probe to get past the spawn and reach
+    /// its read deadline. Without the retry this returns the spawn error and
+    /// the first assert fails.
+    #[test]
+    #[cfg(unix)]
+    fn check_message_version_retrying_outlasts_a_busy_stub() {
+        let dir = temp_path("probe-busy");
+        std::fs::create_dir_all(&dir).unwrap();
+        let bin = dir.join("alayacore");
+        // Silent stub: it boots, says nothing, and sits there — so once the
+        // spawn succeeds the only way out is the probe's own timeout.
+        std::fs::write(&bin, "#!/bin/sh\nsleep 60\n").unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let holder = std::fs::OpenOptions::new().write(true).open(&bin).unwrap();
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(250));
+            drop(holder);
+        });
+
+        let (err, took) = check_message_version_retrying(&bin);
+        releaser.join().unwrap();
+
+        assert!(
+            !err.contains("could not be started"),
+            "the retry gave up on a stub that became executable: {err}"
+        );
+        assert!(
+            err.contains("did not announce its protocol version"),
+            "the probe must reach its read deadline, got: {err}"
+        );
+        assert!(
+            took < VERSION_PROBE_TIMEOUT + Duration::from_secs(10),
+            "the timed-out attempt took {took:?} — it blocked on the read"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
